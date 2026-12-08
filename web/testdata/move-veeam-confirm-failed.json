@@ -1,0 +1,235 @@
+{
+  "id": "m1a2b3c4",
+  "startedBy": "ann@example.com (iam-1)",
+  "started": "2026-11-26T10:00:00Z",
+  "ended": "2026-11-26T10:00:00Z",
+  "plan": {
+    "version": 1,
+    "source": "veeam",
+    "vm": {
+      "vcenter": "",
+      "moref": "",
+      "name": "app01"
+    },
+    "guest": {
+      "family": "linux",
+      "os": "Ubuntu Linux (64-bit)",
+      "firmware": "bios",
+      "bootLayout": "mbr"
+    },
+    "target": {
+      "region": "eu-de",
+      "zone": "eu-de-3",
+      "resourceGroup": "rg",
+      "vpc": "vpc",
+      "subnet": "sn",
+      "ip": "10.0.0.77",
+      "name": "app01-moved",
+      "profile": "bx2-2x8",
+      "stockImage": "ibm-ubuntu-24-04-3-minimal-amd64-2",
+      "secureBoot": false
+    },
+    "worker": {
+      "profile": "bx2-4x16",
+      "image": "ubuntu-img",
+      "bootGB": 50
+    },
+    "disks": [
+      {
+        "key": 0,
+        "name": "disk-a",
+        "sizeBytes": 32212254720,
+        "role": "boot",
+        "capacityGB": 30,
+        "volumeProfile": "general-purpose",
+        "datastore": "",
+        "datastoreType": ""
+      },
+      {
+        "key": 0,
+        "name": "disk-b",
+        "sizeBytes": 5368709120,
+        "role": "data",
+        "capacityGB": 10,
+        "volumeProfile": "general-purpose",
+        "datastore": "",
+        "datastoreType": ""
+      }
+    ],
+    "mode": "cold",
+    "backup": {
+      "machine": "app01",
+      "restorePoint": {
+        "id": "rp1",
+        "malwareStatus": "Clean",
+        "scanned": true
+      },
+      "malware": {}
+    }
+  },
+  "steps": [
+    {
+      "name": "1-plan-check",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z"
+    },
+    {
+      "name": "2-worker",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z"
+    },
+    {
+      "name": "3-present",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z"
+    },
+    {
+      "name": "4-volumes",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z"
+    },
+    {
+      "name": "5-attach",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z"
+    },
+    {
+      "name": "6-copy-convert",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z"
+    },
+    {
+      "name": "7-detach",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z"
+    },
+    {
+      "name": "8-release",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z"
+    },
+    {
+      "name": "9-vsi",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z"
+    },
+    {
+      "name": "10-confirm",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z",
+      "error": "the restored server did not answer at 10.0.0.77:22: context deadline exceeded; its serial console output is saved with the move"
+    },
+    {
+      "name": "11-finish",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z"
+    }
+  ],
+  "ledger": {
+    "entries": [
+      {
+        "type": "reserved-ip",
+        "name": "v2v-t-m1a2b3c4-ip",
+        "id": "rip-1",
+        "state": "kept",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "bound to the new server"
+      },
+      {
+        "type": "ssh-key",
+        "name": "v2v-t-m1a2b3c4-key",
+        "id": "key-0001",
+        "state": "deleted",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "tidy-up"
+      },
+      {
+        "type": "volume",
+        "name": "v2v-t-m1a2b3c4-worker-boot",
+        "state": "deleted",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "tidy-up"
+      },
+      {
+        "type": "reserved-ip",
+        "name": "v2v-t-m1a2b3c4-worker-ip",
+        "id": "rip-2",
+        "state": "deleted",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "deleted with the worker"
+      },
+      {
+        "type": "instance",
+        "name": "v2v-t-m1a2b3c4-worker",
+        "id": "inst-0002",
+        "state": "deleted",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "deleted"
+      },
+      {
+        "type": "vbr-publish",
+        "name": "v2v-t-m1a2b3c4-publish",
+        "id": "mount-1",
+        "state": "deleted",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "released"
+      },
+      {
+        "type": "volume",
+        "name": "v2v-t-m1a2b3c4-boot",
+        "id": "vol-0005",
+        "state": "kept",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "part of the new server"
+      },
+      {
+        "type": "volume",
+        "name": "v2v-t-m1a2b3c4-data0",
+        "id": "vol-0006",
+        "state": "kept",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "part of the new server"
+      },
+      {
+        "type": "instance",
+        "name": "v2v-t-m1a2b3c4-tmp",
+        "id": "inst-0004",
+        "state": "deleted",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "deleted; its volumes were kept"
+      },
+      {
+        "type": "instance",
+        "name": "app01-moved",
+        "id": "inst-0009",
+        "state": "kept",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "the new server stays"
+      }
+    ]
+  },
+  "outcome": {
+    "status": "failed",
+    "failedStep": "10-confirm",
+    "error": "the restored server did not answer at 10.0.0.77:22: context deadline exceeded; its serial console output is saved with the move",
+    "errorCode": "target-not-answering",
+    "targetInstanceId": "inst-0009",
+    "targetIp": "10.0.0.77"
+  },
+  "notes": [
+    "VBR lists the mount's disks in this order: disk-a, disk-b",
+    "presented disk disk-a is sdb, serial mount-1-0, partition table ID \"\", 32212254720 bytes",
+    "presented disk disk-b is sdc, serial mount-1-1, partition table ID \"\", 5368709120 bytes",
+    "boot layout mbr on profile bx2-2x8 (P-05): the profile family must stay the same if the profile is changed later",
+    "the guest's disk holds Ubuntu 24.04, matching the stock image ibm-ubuntu-24-04-3-minimal-amd64-2",
+    "the volume was cleared after the data of disk disk-a (1048576 bytes zeroed), so nothing an earlier user of the storage left there is read as part of the guest",
+    "the volume was cleared after the data of disk disk-b (1048576 bytes zeroed), so nothing an earlier user of the storage left there is read as part of the guest",
+    "the guest read found that cloud-init does not set up the network: it is not installed (no /usr/bin/cloud-init); enable links found in the guest: none",
+    "the new server app01-moved was stopped so that it does not answer on the source's address; it is kept for diagnosis and v2v move release deletes it"
+  ],
+  "step": "11-finish",
+  "attachments": {
+    "disk-a": "02d7-0000d889-aaaa-bbbb-cccccccccccc",
+    "disk-b": "02d7-0000f778-aaaa-bbbb-cccccccccccc"
+  }
+}

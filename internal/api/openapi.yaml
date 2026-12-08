@@ -1,0 +1,1577 @@
+# Copied from veeam-vpc-restore@14e0e58 internal/api/openapi.yaml; changed: v2vd's calls for plans, moves and the help table in place of the restore helper's; the browser sign-in, session cookie and CSRF header as the helper has them, with the cookie v2v_session; the help table needs no login.
+openapi: 3.1.0
+info:
+  title: v2vd, the vSphere to VPC move server
+  version: "1"
+  description: |
+    Plans and runs moves of running vSphere virtual machines onto IBM Cloud VPC virtual servers.
+    Every call except the health check, the help table and POST /session needs an IBM Cloud IAM access token in
+    "Authorization: Bearer <token>", from a user in v2vd's access group.
+    The web interface signs in with POST /session instead: the user's own IBM Cloud API key, exchanged once,
+    gives a session that lasts 8 hours, in an HTTP-only cookie, and every
+    call that changes something must then also send the session's CSRF token in X-CSRF-Token. A call with a Bearer
+    token needs no CSRF token.
+    Every error has the shape { "error": "<plain words>", "next": "<suggested next step>", "code": "<code>", "help": "<path>" }.
+    A plan that would be refused answers 422 with "refusals", every reason with its code.
+    No answer ever holds a credential: error texts pass the same secret filter as the move logs.
+servers:
+  - url: /api/v1
+security:
+  - iam: []
+  - session: []
+paths:
+  /healthz:
+    get:
+      summary: Say whether v2vd is running, and which version. Needs no login.
+      security: []
+      responses:
+        "200":
+          description: v2vd is running.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, const: ok }
+                  version: { type: string, description: 'The version v2vd was built as, or dev for a plain go build.' }
+  /session:
+    post:
+      summary: Sign in from the web interface with your own IBM Cloud API key. Needs no login.
+      description: |
+        v2vd exchanges the key once with IAM for your own token, checks that you are in v2vd's account and access
+        group, and forgets the key. It sets an HTTP-only, Secure, SameSite=Strict cookie for a session (8 hours) and returns the session's CSRF token, which every call that changes
+        something must then send in X-CSRF-Token. The key is never stored, logged or returned.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [apiKey]
+              properties:
+                apiKey: { type: string, description: Your own IBM Cloud API key. }
+      responses:
+        "200":
+          description: Signed in. The session cookie is set.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "403": { $ref: "#/components/responses/Refused" }
+        "429":
+          description: More than 10 sign-in attempts from this address in a minute. The Retry-After header says how long to wait.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503": { $ref: "#/components/responses/Refused" }
+    get:
+      summary: Say who is signed in. With a session cookie it also returns the session's CSRF token.
+      responses:
+        "200":
+          description: The signed-in user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "401": { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: Sign out. Ends the session and clears the cookie.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      responses:
+        "204": { description: Signed out. }
+        "401": { $ref: "#/components/responses/Refused" }
+        "403": { $ref: "#/components/responses/Refused" }
+  /openapi.yaml:
+    get:
+      summary: This description.
+      responses:
+        "200":
+          description: The OpenAPI description.
+          content:
+            application/yaml:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Refused" }
+  /help:
+    get:
+      summary: List the help table, every message v2vd can show, in table order. Needs no login.
+      security: []
+      responses:
+        "200":
+          description: The table.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/HelpEntry" }
+        "401": { $ref: "#/components/responses/Refused" }
+  /help/{code}:
+    get:
+      summary: Show one entry of the help table. Needs no login.
+      security: []
+      parameters:
+        - { $ref: "#/components/parameters/Code" }
+      responses:
+        "200":
+          description: The entry.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HelpEntry" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+  /hooks:
+    get:
+      summary: List the hooks installed on v2vd's control machine.
+      description: |
+        A hook is an executable file in the hooks folder of v2vd's data directory. A plan's hooks section names hooks
+        by these names. A hooks folder that the group or others can write to answers 409 with the code hook-unsafe.
+      responses:
+        "200":
+          description: The names of the installed hooks, sorted. Empty when there is no hooks folder.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+        "401": { $ref: "#/components/responses/Refused" }
+        "409": { $ref: "#/components/responses/Failed" }
+  /mappings:
+    get:
+      summary: List the saved mappings, sorted by name.
+      description: |
+        A mapping says which VPC subnet each vCenter network lands on, which volume profile each datastore uses, and
+        the resource group and tags of the new resources. It holds no secret.
+      responses:
+        "200":
+          description: The saved mappings. Empty when none is saved.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Mapping" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "500": { $ref: "#/components/responses/Failed" }
+  /mappings/{name}:
+    get:
+      summary: Read one saved mapping.
+      parameters:
+        - { $ref: "#/components/parameters/MappingName" }
+      responses:
+        "200":
+          description: The mapping.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mapping" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "422": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+    put:
+      summary: Save a mapping under this name, replacing any mapping of the same name.
+      description: |
+        The body's name may be left out, and then the path's name is used. A body whose name differs from the path,
+        a name that is not 1 to 63 lower-case letters, digits and hyphens, a volume profile the tool does not know, or
+        an empty network or subnet is refused with 422 and the code mapping-invalid. A sources block that names a source
+        that is not configured is refused with 422 and the code mapping-source-unknown, naming the source.
+      parameters:
+        - { $ref: "#/components/parameters/MappingName" }
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mapping" }
+      responses:
+        "200":
+          description: The mapping was saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mapping" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "422": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+    delete:
+      summary: Delete a saved mapping.
+      parameters:
+        - { $ref: "#/components/parameters/MappingName" }
+        - { $ref: "#/components/parameters/CSRFToken" }
+      responses:
+        "200":
+          description: The mapping was deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: string }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+  /vbr/vms:
+    get:
+      summary: List the machines VBR holds restore points of, by the name VBR gives them.
+      description: |
+        v2vd logs in to VBR with the settings in its environment. With no VBR settings the answer is 409 and the
+        code source-not-configured.
+      parameters:
+        - { name: source, in: query, required: false, schema: { type: string }, description: "The source to list, as GET /sources names it; the default source of the kind when empty. A name that is not known or of another kind, or none when the kind has several sources and no default, is 400 with the code source-unknown, source-kind-mismatch or source-name-required. A source that does not answer is 502 with the code source-unreachable, naming it; the other sources are not affected." }
+      responses:
+        "200":
+          description: The machines.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/BackedUpMachine" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /vbr/vms/{name}/restore-points:
+    get:
+      summary: List the restore points of one machine, newest first.
+      description: |
+        The machine is named as VBR names it. Each point says whether VBR scanned it: its malwareStatus is Clean,
+        Infected or Suspicious (VBR's inline scan), or an antivirus scan finished with a verdict. A machine with no restore points answers 404.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string }, description: VBR's name for the machine. }
+        - { name: source, in: query, required: false, schema: { type: string }, description: "The source to list, as GET /sources names it; the default source of the kind when empty. A name that is not known or of another kind, or none when the kind has several sources and no default, is 400 with the code source-unknown, source-kind-mismatch or source-name-required. A source that does not answer is 502 with the code source-unreachable, naming it; the other sources are not affected." }
+      responses:
+        "200":
+          description: The restore points.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RestorePoint" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /plans:
+    post:
+      summary: Propose a plan for a virtual machine or a backed-up machine, check it and save it.
+      description: |
+        v2vd reads the virtual machine from vCenter and the subnet from IBM Cloud, fills every setting the request
+        leaves out, checks the plan, and keeps it. With source veeam, v2vd reads the machine's restore point and disks
+        from VBR instead of vCenter; a Veeam plan is cold only and needs profile. The answer is the saved plan with its id; start a move from it
+        with POST /moves and its planId. A source that does not answer is 502 with the code source-unreachable, naming it.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProposeRequest" }
+      responses:
+        "201":
+          description: The plan was saved. The Location header holds its path.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedPlan" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "422": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+        "502": { $ref: "#/components/responses/Failed" }
+    get:
+      summary: List the saved plans, newest first.
+      responses:
+        "200":
+          description: The saved plans.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SavedPlan" }
+        "401": { $ref: "#/components/responses/Refused" }
+  /plans/check:
+    post:
+      summary: Check a plan, for instance one that was edited. Nothing is saved and no move starts.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Plan" }
+      responses:
+        "200":
+          description: The plan passes. The warnings are for the person who reads the plan.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [warnings]
+                properties:
+                  warnings: { type: array, items: { $ref: "#/components/schemas/Message" } }
+                  sourceName: { type: string, description: The source the plan means, the default included. Absent for an OVA plan. }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "422": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+  /plans/{id}:
+    get:
+      summary: Get one saved plan.
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "200":
+          description: The saved plan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedPlan" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+  /moves:
+    post:
+      summary: Start a move from a plan. It runs in the background.
+      description: |
+        Send "plan", "planId", or both. Both is a plan edited after it was proposed, sent with the id of the saved plan it
+        came from: the move runs the plan as sent, except that when its OVA address is that saved plan's address without its
+        query string, the saved plan's full address is used. No other saved plan is ever read. The plan is checked again before the move starts. A plan that would be
+        refused answers 422 with every reason. A move whose server name, fixed address or source VM another running
+        move already has answers 409, and one over the limit of moves at once answers 429.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartRequest" }
+      responses:
+        "202":
+          description: The move is running. Follow it with the events call or poll its record. The Location header holds its path.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Record" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "422": { $ref: "#/components/responses/Failed" }
+        "429": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+    get:
+      summary: List every move, newest first.
+      parameters:
+        - { name: source, in: query, required: false, schema: { type: string }, description: "Only the moves from this source, as GET /sources names it. A record made before sources were named counts as from the source its plan means now." }
+      responses:
+        "200":
+          description: The records.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Record" }
+        "401": { $ref: "#/components/responses/Refused" }
+  /moves/export:
+    get:
+      summary: Download the records of chosen moves, or of every move, as one .tar.gz archive.
+      description: |
+        The archive holds one folder per move with record.json, summary.txt and whichever of the logs log, convert.log
+        and io.log exist, then manifest.json with a SHA-256 checksum of every file and "moveList", the source name of each move
+        (a move made before sources were named shows "(before several sources)"). summary.txt names the source on its Source line. The worker key, the ticket token
+        and every secret value are left out or replaced by ****. Without "id" every move is exported. One unknown id
+        answers 404 and nothing is sent.
+      parameters:
+        - { name: id, in: query, required: false, schema: { type: array, items: { type: string } }, style: form, explode: true, description: A move id. Repeat it to export several moves. }
+        - { name: source, in: query, required: false, schema: { type: string }, description: "Only the moves from this source, as GET /sources names it. With id, only the named moves that are from it. A record made before sources were named counts as from the source its plan means now." }
+      responses:
+        "200":
+          description: The archive. The Content-Disposition header holds its file name.
+          headers:
+            X-Move-Count: { schema: { type: integer }, description: The number of moves in the archive. }
+          content:
+            application/gzip:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+  /moves/{id}:
+    get:
+      summary: Get one move with its predicted and measured stop.
+      description: |
+        The record holds every copy pass: its disk, bytes, start, end and rate. "predicted" is how long a switchover
+        would stop the VM, and "measured" how long it did, once the new server has answered.
+        The durations are in nanoseconds.
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "200":
+          description: The move.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MoveView" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+  /moves/{id}/switchover:
+    post:
+      summary: Ask a running warm move to stop the source and finish.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "202":
+          description: The request was written. The move reads it between steps.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Record" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "409": { $ref: "#/components/responses/Failed" }
+  /moves/{id}/cancel:
+    post:
+      summary: Cancel a running move.
+      description: |
+        The cancel request is written first. A move v2vd runs is stopped there; a move another process on the control
+        server runs is stopped the way v2v move cancel stops it; a move no process runs is ended from its record.
+        A client that disconnects does not cut the cancel short.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "202":
+          description: The cancel was accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Record" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+  /moves/{id}/resume:
+    post:
+      summary: Continue a running move that no live process holds.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "202":
+          description: The move continues in the background.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Record" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "422": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+  /moves/{id}/release:
+    post:
+      summary: Delete what a move kept for diagnosis.
+      description: |
+        Deletes the resources the move's ledger holds as kept, by recorded id: the target volumes of a move that fell
+        back, or the stopped server and volumes of a Veeam move that failed its confirm step. It refuses a move that
+        succeeded or is running (409), and a move that kept resources under any other outcome. With nothing kept it
+        changes nothing.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "200":
+          description: The kept resources were deleted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Record" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+  /moves/{id}/keep:
+    post:
+      summary: Keep a failed bare metal server, which the tool stopped and will delete, for more hours; at most 24 hours from its failure. The server bills until it is deleted.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+        - { $ref: "#/components/parameters/ID" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hours]
+              properties:
+                hours:
+                  type: integer
+                  minimum: 1
+                  maximum: 24
+                  description: Hours from now until the tool deletes the server.
+      responses:
+        "200":
+          description: The new deletion time is saved in the record's bareMetal.deleteAt.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Record" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "422": { $ref: "#/components/responses/Refused" }
+        "500": { $ref: "#/components/responses/Failed" }
+  /moves/{id}/publish-withdrawn:
+    post:
+      summary: Record that the VBR publish of a Veeam move, whose answer was lost, was withdrawn by hand, and finish the tidy-up.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "200":
+          description: The publish entry was closed and the tidy-up ran.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Record" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+  /moves/{id}/log:
+    get:
+      summary: Get the move's log as text. Empty until the move writes its first line.
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "200":
+          description: The log.
+          content:
+            text/plain:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+  /moves/{id}/agent:
+    get:
+      summary: Download the move's per-move agent file, for installing the warm-move agent by hand.
+      description: |
+        The tool installs the agent on a Classic server itself with the password Classic records. When the server refuses that
+        password (agent-login-refused), or the machine is not a Classic server, the customer installs the agent: save this file on
+        the machine and run its install, "sudo ./v2v-guest install" on Linux, or "v2v-guest.exe install" in an administrator
+        prompt on Windows. The X-Install-Command header holds that command. The file is the agent with the move's settings
+        and its own key inside it, so it is sent only to a signed-in caller, is never cached, and is not passed through the
+        secret filter. It exists while the move is running and is removed when the move ends; before and after, the call answers
+        404 (agent-file-unavailable).
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "200":
+          description: The agent file. The Content-Disposition header holds its name.
+          headers:
+            X-Install-Command: { schema: { type: string }, description: The one command that installs the file. }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+  /moves/{id}/console:
+    get:
+      summary: Read the serial console output of the move's new server, or of its worker.
+      description: |
+        Listens to the console from IBM Cloud on every call, for a few seconds, and answers as text. It only listens:
+        it does not take the console from another session and sends nothing to the guest, so the guest prints only
+        what it prints by itself. VPC allows one serial console session per server, so a console that another session
+        holds answers 409 (console-in-use). It works for a running or an ended move whose server exists and is running.
+        When the new server failed its confirm step, the engine saved its console output. copy=saved answers that copy,
+        with the header X-Console-Saved: true, or 404 (console-not-saved) when there is none; it stays after the server
+        is deleted. With no copy, a move that ended without success and whose new server is gone answers the saved
+        copy, and a server that exists is read now. The text passes the secret filter and is cut to its last 256 KiB. Terminal escape sequences are
+        left in. A move whose server has not been created yet answers 409 (console-server-not-created); a move whose
+        server was deleted, with no saved copy, answers 410 (console-server-gone).
+        For a move onto a bare metal server the new server is the bare metal server: its console is read through the controller, which
+        types console 1 once at its prompt and nothing else. While the confirm step holds the session the answer is 409 (console-in-use);
+        once the move has ended the saved copy is answered, and copy=live reads the server. A wake is refused with 400 (console-wake-bare-metal).
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - name: server
+          in: query
+          required: false
+          description: target (the new server, the default) or worker.
+          schema: { type: string, enum: [target, worker], default: target }
+        - name: copy
+          in: query
+          required: false
+          description: saved (the copy v2vd saved when the new server failed its confirm step) or live (read the console now).
+          schema: { type: string, enum: [saved, live] }
+      responses:
+        "200":
+          description: The console output.
+          headers:
+            X-Console-Saved:
+              description: true when the text is the copy the engine saved, not a read of the console now.
+              schema: { type: string }
+          content:
+            text/plain:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "410": { $ref: "#/components/responses/Failed" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /moves/{id}/console/wake:
+    post:
+      summary: Send a return to the serial console of the move's new server, or of its worker, and read what it prints.
+      description: |
+        Sends a carriage return and line feed into the guest's console, so a login prompt prints, then reads as GET
+        /moves/{id}/console does. This types into the guest: whatever runs on the console receives the keypress. It
+        does not take the console from another session (409 console-in-use). Calls with a session cookie must send the
+        X-CSRF-Token header.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+        - { $ref: "#/components/parameters/ID" }
+        - name: server
+          in: query
+          required: false
+          description: target (the new server, the default) or worker.
+          schema: { type: string, enum: [target, worker], default: target }
+      responses:
+        "200":
+          description: The console output.
+          content:
+            text/plain:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "410": { $ref: "#/components/responses/Failed" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /moves/{id}/events:
+    get:
+      summary: Follow a move live as server-sent events.
+      description: |
+        The stream starts with a "record" event holding the current record. After that, a "record" event follows each
+        time the record changes, a "log" event follows each log line (the data is a JSON string), and a final "end"
+        event holds the final record. The stream then closes. A stream opened on a finished move sends "record" and "end".
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "200":
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+  /batches/check:
+    post:
+      summary: Check a batch of moves as a whole. Nothing is saved and no move starts.
+      description: |
+        Every entry is proposed (or its inline plan taken) and checked as a single move is, and the batch is checked as a
+        whole: no VM, server name or address twice, and the first wave within the NFC and Veeam limits beside the running
+        moves. Anything refused answers 422 with every reason, each naming its entry. A "plan" entry names a plan file,
+        which only the command line reads: the command line sends each plan it read under "plans", and an entry whose
+        path has no plan there is refused. Before any entry is proposed, the sources the entries name are checked (a name
+        lookup and a connection, kept for 30 seconds); each entry whose source does not answer is refused with that
+        reason, so the whole batch is refused and names every such entry.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BatchRequest" }
+      responses:
+        "200":
+          description: The batch passes. Each entry comes with the plan it would run and that plan's warnings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchCheck" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "422": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+  /batches:
+    post:
+      summary: Check a batch and start it. The moves run in the background, in waves.
+      description: |
+        The batch is checked as POST /batches/check checks it. If any entry is refused the answer is 422 with every reason
+        and nothing starts. Otherwise the answer is 202 with the batch's id; v2vd starts a cold move of wave N when every
+        move of the earlier waves has ended, a warm move at once, and each only when the move limit leaves room.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BatchRequest" }
+      responses:
+        "202":
+          description: The batch was saved. The Location header is its address.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "422": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+    get:
+      summary: List the batches, newest first.
+      responses:
+        "200":
+          description: The batches as they are now.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/BatchView" } }
+        "401": { $ref: "#/components/responses/Refused" }
+        "500": { $ref: "#/components/responses/Failed" }
+  /batches/{id}:
+    get:
+      summary: Get one batch, with each entry's move and the move's status.
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "200":
+          description: The batch as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchView" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+  /batches/{id}/switchover:
+    post:
+      summary: Ask for the batch's warm moves to switch over, wave by wave.
+      description: The warm moves of the lowest wave switch over first, and those of the next wave when they have all ended. A batch with no warm move answers 409.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "202":
+          description: The request was saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchView" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "409": { $ref: "#/components/responses/Failed" }
+  /batches/{id}/cancel:
+    post:
+      summary: Cancel a batch.
+      description: The batch's running moves are cancelled and its waiting entries start no more.
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "202":
+          description: The cancel was accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchView" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "500": { $ref: "#/components/responses/Failed" }
+  /vsphere/vms:
+    get:
+      summary: List the virtual machines in vCenter.
+      description: |
+        v2vd logs in to vCenter with the settings in its environment, reads the machines under the folder, and logs out.
+        Templates are left out. The list says what vCenter reports and does not judge whether a machine can move; a plan does that.
+        With no vCenter settings the answer is 409 and the code source-not-configured; when vCenter fails it is 502 vcenter-request-failed.
+      parameters:
+        - { name: folder, in: query, required: false, schema: { type: string, default: / }, description: The vCenter inventory folder to read, such as /DC0/vm. The whole inventory when empty. }
+        - { name: source, in: query, required: false, schema: { type: string }, description: "The source to list, as GET /sources names it; the default source of the kind when empty. A name that is not known or of another kind, or none when the kind has several sources and no default, is 400 with the code source-unknown, source-kind-mismatch or source-name-required. A source that does not answer is 502 with the code source-unreachable, naming it; the other sources are not affected." }
+      responses:
+        "200":
+          description: The machines, sorted by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/VM" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /hyperv/vms:
+    get:
+      summary: List the virtual machines of the Hyper-V host.
+      description: |
+        v2vd runs a fixed PowerShell script on the host over WinRM with the HYPERV_* settings in its environment and lists the machines,
+        sorted by name. The list says what the host reports and does not judge whether a machine can move; a plan does that.
+        With no Hyper-V settings the answer is 409 and the code source-not-configured; when the host fails it is 502, with the host's
+        code or hyperv-request-failed.
+      parameters:
+        - { name: source, in: query, required: false, schema: { type: string }, description: "The source to list, as GET /sources names it; the default source of the kind when empty. A name that is not known or of another kind, or none when the kind has several sources and no default, is 400 with the code source-unknown, source-kind-mismatch or source-name-required. A source that does not answer is 502 with the code source-unreachable, naming it; the other sources are not affected." }
+      responses:
+        "200":
+          description: The machines, sorted by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/HyperVVM" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /ocpv/vms:
+    get:
+      summary: List the virtual machines of one namespace of the OpenShift Virtualization cluster.
+      description: |
+        v2vd lists the VirtualMachines of the namespace over the cluster's Kubernetes API with the OCPV_* settings in its environment,
+        sorted by name. The list says what the cluster reports and does not judge whether a machine can move; a plan does that.
+        A namespace that is not a DNS-1123 label is 400 and the code ocpv-name-invalid; one the cluster does not show is 404. With no
+        OpenShift Virtualization settings the answer is 409 and the code source-not-configured; when the cluster fails it is 502, with
+        the cluster's code or ocpv-request-failed.
+      parameters:
+        - { name: namespace, in: query, required: true, schema: { type: string }, description: The namespace to list. }
+        - { name: source, in: query, required: false, schema: { type: string }, description: "The source to list, as GET /sources names it; the default source of the kind when empty. A name that is not known or of another kind, or none when the kind has several sources and no default, is 400 with the code source-unknown, source-kind-mismatch or source-name-required. A source that does not answer is 502 with the code source-unreachable, naming it; the other sources are not affected." }
+      responses:
+        "200":
+          description: The machines, sorted by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/OCPVVM" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /classic/virtual-servers:
+    get:
+      summary: Find one Classic virtual server by its id or host name.
+      description: |
+        v2vd asks the Classic API of the account of the source (CLASSIC_API_KEY) for the server and answers what the describe call
+        reports, with the way a plan would read its disks. The answer holds no key and no password. It does not judge whether the
+        server can move; a plan does that. A missing or invalid ref is 400 and the code classic-name-invalid; a host name that
+        matches several servers is 400 and classic-server-ambiguous; a server the key does not see is 404 and classic-not-found.
+        With no Classic settings the answer is 409 and the code source-not-configured; when the Classic API fails it is 502,
+        with its code or classic-request-failed.
+      parameters:
+        - { name: ref, in: query, required: true, schema: { type: string }, description: The Classic id, or the host name (with or without the domain). }
+        - { name: source, in: query, required: false, schema: { type: string }, description: "The Classic account to ask, as GET /sources names it; the default source of the kind when empty. A name that is not known or of another kind is 400 with the code source-unknown or source-kind-mismatch." }
+      responses:
+        "200":
+          description: The server.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClassicServer" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /classic/bare-metal-servers:
+    get:
+      summary: Find one Classic bare metal server by its id or host name.
+      description: |
+        The same call as GET /classic/virtual-servers, for a Classic bare metal server.
+      parameters:
+        - { name: ref, in: query, required: true, schema: { type: string }, description: The Classic id, or the host name (with or without the domain). }
+        - { name: source, in: query, required: false, schema: { type: string }, description: The Classic account to ask, as GET /sources names it; the default source of the kind when empty. }
+      responses:
+        "200":
+          description: The server.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClassicServer" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Failed" }
+        "409": { $ref: "#/components/responses/Failed" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /vpc/zones:
+    get:
+      summary: List the zones of a region.
+      description: |
+        v2vd asks IBM Cloud with its own API key. A failed call is 502 vpc-request-failed.
+      parameters:
+        - { name: region, in: query, required: true, schema: { type: string, example: eu-de }, description: The IBM Cloud region. A missing or malformed region is 400 region-invalid. }
+      responses:
+        "200":
+          description: The list.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Zone" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /vpc/subnets:
+    get:
+      summary: List the subnets of a VPC, or of every VPC in the region.
+      description: |
+        With vpc, the subnets of that VPC. Without it, every subnet in the region, each naming its VPC and resource group.
+      parameters:
+        - { name: region, in: query, required: true, schema: { type: string, example: eu-de }, description: The IBM Cloud region. A missing or malformed region is 400 region-invalid. }
+        - { name: vpc, in: query, required: false, schema: { type: string }, description: The VPC, by name or id. Every VPC in the region when empty. }
+      responses:
+        "200":
+          description: The list.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Subnet" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /vpc/security-groups:
+    get:
+      summary: List the security groups of a VPC.
+      description: |
+        The VPC is required: without it the answer is 400 vpc-name-missing.
+      parameters:
+        - { name: region, in: query, required: true, schema: { type: string, example: eu-de }, description: The IBM Cloud region. A missing or malformed region is 400 region-invalid. }
+        - { name: vpc, in: query, required: true, schema: { type: string }, description: The VPC, by name or id. }
+      responses:
+        "200":
+          description: The list.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SecurityGroup" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /vpc/profiles:
+    get:
+      summary: List the server profiles of a region.
+      description: |
+        A failed call is 502 vpc-request-failed.
+      parameters:
+        - { name: region, in: query, required: true, schema: { type: string, example: eu-de }, description: The IBM Cloud region. A missing or malformed region is 400 region-invalid. }
+      responses:
+        "200":
+          description: The list.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Profile" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /vpc/bare-metal-profiles:
+    get:
+      summary: List the bare metal server profiles of a region with their drives, capacity and price.
+      description: |
+        For each profile: cores, memory, the boot drives and the secondary drive groups, the zones of the region that have
+        capacity for it now (capacity is informational and allocates nothing), and the price per hour and per day. A price
+        the catalog does not give is left out and priceWhy says why. With zone, capacityInZone says whether that zone has
+        capacity. A client without the bare metal calls is 503 bm-not-available; a failed call is 502 vpc-request-failed.
+      parameters:
+        - { name: region, in: query, required: true, schema: { type: string, example: eu-de }, description: The IBM Cloud region. A missing or malformed region is 400 region-invalid. }
+        - { name: zone, in: query, required: false, schema: { type: string, example: eu-de-2 }, description: The zone of the subnet the server will be in. }
+      responses:
+        "200":
+          description: The list.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/BareMetalProfile" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "502": { $ref: "#/components/responses/Failed" }
+        "503": { $ref: "#/components/responses/Failed" }
+  /vpc/keys:
+    get:
+      summary: List the SSH keys of a region.
+      description: |
+        A failed call is 502 vpc-request-failed.
+      parameters:
+        - { name: region, in: query, required: true, schema: { type: string, example: eu-de }, description: The IBM Cloud region. A missing or malformed region is 400 region-invalid. }
+      responses:
+        "200":
+          description: The list.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Key" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /vpc/images:
+    get:
+      summary: List the available images of a region.
+      description: |
+        A failed call is 502 vpc-request-failed.
+      parameters:
+        - { name: region, in: query, required: true, schema: { type: string, example: eu-de }, description: The IBM Cloud region. A missing or malformed region is 400 region-invalid. }
+      responses:
+        "200":
+          description: The list.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Image" }
+        "400": { $ref: "#/components/responses/Failed" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "502": { $ref: "#/components/responses/Failed" }
+  /settings:
+    get:
+      summary: Show the settings v2vd was started with that the page may show.
+      description: |
+        Built field by field, so it holds no password and no API key. vcenter and vbr are the host of GOVC_URL and VBR_URL,
+        and empty when that source is not set.
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+        "401": { $ref: "#/components/responses/Refused" }
+  /sources:
+    get:
+      summary: List the sources v2vd moves from, with the last check that each answers.
+      description: |
+        Every vCenter, VBR server, Hyper-V host, OpenShift cluster and Classic account v2vd holds, from the legacy variables (named vcenter,
+        vbr, hyperv, ocpv and classic) and from the sources file, in that order. Built field by field, so it holds no login. The
+        reachability check looks up each source's host name and opens a connection to its port, never a login; it runs for
+        every source at once and is kept for 30 seconds.
+      responses:
+        "200":
+          description: The sources.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Source" }
+        "401": { $ref: "#/components/responses/Refused" }
+components:
+  securitySchemes:
+    iam:
+      type: http
+      scheme: bearer
+      bearerFormat: IBM Cloud IAM access token
+    session:
+      type: apiKey
+      in: cookie
+      name: v2v_session
+      description: A browser session from POST /session. Calls that change something also need the X-CSRF-Token header.
+  parameters:
+    CSRFToken:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      description: The session's CSRF token, from POST /session or GET /session. Needed on a call that changes something when the call is authorised by the session cookie; not needed with a Bearer token.
+      schema: { type: string }
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+    MappingName:
+      name: name
+      in: path
+      required: true
+      description: The name of a mapping.
+      schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
+    Code:
+      name: code
+      in: path
+      required: true
+      description: A code from the help table.
+      schema: { type: string }
+  responses:
+    Refused:
+      description: The login was refused (401 no or bad token, 403 not in the access group, 500 or 503 the login could not be checked).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Failed:
+      description: The call failed. The body says why and what to do next.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Mapping:
+      type: object
+      additionalProperties: false
+      description: A named mapping from vCenter networks and datastores to VPC subnets and volume profiles.
+      properties:
+        name: { type: string, description: "Left out in a PUT, the path's name is used." }
+        networks:
+          type: object
+          description: vCenter network name to VPC subnet name or id.
+          additionalProperties: { type: string }
+        datastores:
+          type: object
+          description: vCenter datastore name to VPC volume profile.
+          additionalProperties: { type: string }
+        resourceGroup: { type: string }
+        tags: { type: array, items: { type: string } }
+        sources:
+          type: object
+          description: |
+            Networks and datastores of one source, by source name. For a VM from that source they are looked up before
+            the shared networks and datastores. Resource group and tags stay shared.
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            properties:
+              networks: { type: object, additionalProperties: { type: string } }
+              datastores: { type: object, additionalProperties: { type: string } }
+    BatchRequest:
+      type: object
+      required: [vms]
+      additionalProperties: false
+      description: A batch. Each entry may also set any value of ProposeRequest (subnet, ip, name, profile, tags and the rest), which replaces the mapping's.
+      properties:
+        mapping: { type: string, description: A saved mapping for every entry. }
+        mode: { type: string, enum: [cold, warm], description: The mode of entries that name none. Cold when empty. }
+        vms:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            description: One move. Name a VM, or a plan path (then set only its wave).
+            properties:
+              vm: { type: string }
+              plan: { type: string, description: "A plan file path. Needs the plan under plans." }
+              wave: { type: integer, minimum: 1, description: 1 when empty. }
+              mode: { type: string, enum: [cold, warm] }
+              mapping: { type: string, description: Replaces the batch's mapping for this entry. }
+        plans:
+          type: object
+          description: The plans that plan entries name, by path. The command line fills it from the files it read.
+          additionalProperties: { $ref: "#/components/schemas/Plan" }
+    BatchCheck:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            type: object
+            required: [index, vm, wave, mode, plan, warnings]
+            properties:
+              index: { type: integer, description: The entry's number, from 1. }
+              vm: { type: string }
+              wave: { type: integer }
+              mode: { type: string, enum: [cold, warm] }
+              plan: { $ref: "#/components/schemas/Plan" }
+              warnings: { type: array, items: { $ref: "#/components/schemas/Message" } }
+    BatchView:
+      type: object
+      required: [id, created, finished, entries]
+      properties:
+        id: { type: string }
+        created: { type: string, format: date-time }
+        startedBy: { type: string }
+        switchover: { type: boolean, description: True once a batch switchover was asked for. }
+        cancelled: { type: boolean }
+        finished: { type: boolean, description: True when every entry has ended. }
+        entries:
+          type: array
+          items:
+            type: object
+            required: [index, wave, mode, vm, state]
+            properties:
+              index: { type: integer }
+              wave: { type: integer }
+              mode: { type: string, enum: [cold, warm] }
+              vm: { type: string }
+              moveID: { type: string, description: The id of the entry's move once it has started. }
+              state: { type: string, enum: [waiting, started, failed, cancelled] }
+              reason: { type: string, description: Why a start was refused, when state is failed. }
+              status: { type: string, description: The move's status once it has started. }
+              step: { type: string }
+    VM:
+      type: object
+      description: A virtual machine as vCenter reports it.
+      properties:
+        moref: { type: string }
+        name: { type: string }
+        powerState: { type: string, enum: [poweredOn, poweredOff, suspended] }
+        guestOS: { type: string }
+        firmware: { type: string, description: "bios or efi." }
+        numCPU: { type: integer }
+        memoryMB: { type: integer }
+        hostName: { type: string, description: The host name VMware Tools reports; empty when Tools is not running. }
+        toolsRunning: { type: boolean, description: True when vCenter reported a host name or any address. }
+        changeTracking: { type: boolean }
+        snapshots: { type: integer, description: How many snapshots the machine has. }
+        disks:
+          type: array
+          items:
+            type: object
+            properties:
+              key: { type: integer }
+              label: { type: string }
+              capacityBytes: { type: integer }
+              datastore: { type: string }
+              datastoreType: { type: string }
+              blocker: { type: string, description: Why a move cannot copy the disk; empty when it can be copied. }
+        nics:
+          type: array
+          items:
+            type: object
+            properties:
+              label: { type: string }
+              network: { type: string }
+              mac: { type: string }
+              ips: { type: array, items: { type: string } }
+    Zone:
+      type: object
+      properties:
+        name: { type: string }
+    Subnet:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        zone: { type: string }
+        cidr: { type: string }
+        availableIps: { type: integer }
+        vpc: { type: string, description: The name of the VPC the subnet is in. }
+        resourceGroup: { type: string, description: The resource group of the subnet, when VPC gives one. }
+    SecurityGroup:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+    Profile:
+      type: object
+      properties:
+        name: { type: string }
+        family: { type: string }
+    DriveGroup:
+      type: object
+      properties:
+        count: { type: integer }
+        sizeGB: { type: integer }
+        interface: { type: string, description: nvme, sata or fcp. }
+    BareMetalProfile:
+      type: object
+      properties:
+        name: { type: string }
+        family: { type: string }
+        cores: { type: integer }
+        memoryGB: { type: integer }
+        boot: { $ref: "#/components/schemas/DriveGroup" }
+        secondary: { type: array, items: { $ref: "#/components/schemas/DriveGroup" } }
+        capacityZones: { type: array, items: { type: string } }
+        capacityInZone: { type: boolean, description: Only when the call names a zone. }
+        priceKnown: { type: boolean }
+        priceWhy: { type: string, description: Why the price is not known. }
+        usdPerHour: { type: number, description: Left out when the price is not known. }
+        usdPerDay: { type: number, description: Left out when the price is not known. }
+    Key:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        type: { type: string, enum: [rsa, ed25519], description: Windows servers accept only rsa. }
+    Image:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        os: { type: string, description: The family and name VPC reports, such as "Ubuntu Linux ubuntu-24-04-amd64". }
+    HyperVVM:
+      type: object
+      properties:
+        name: { type: string }
+        state: { type: string, description: "Hyper-V's state: Running, Off, Saved, Paused and others." }
+        generation: { type: integer, description: 1 or 2. }
+    OCPVVM:
+      type: object
+      properties:
+        name: { type: string }
+        state: { type: string, description: "KubeVirt's printable status: Running, Stopped, Starting, Migrating and others." }
+        firmware: { type: string, enum: [bios, efi], description: The VM's bootloader. }
+    ClassicServer:
+      type: object
+      properties:
+        id: { type: integer, description: The Classic id. }
+        hostname: { type: string, description: The full name, with the domain. }
+        datacenter: { type: string }
+        os: { type: string }
+        cores: { type: integer }
+        memoryMB: { type: integer }
+        powerState: { type: string, enum: [on, off, other] }
+        disks: { type: integer, description: The disks a plan would copy. }
+        diskBytes: { type: integer, format: int64 }
+        networkStorage: { type: integer, description: The Classic Block and File Storage volumes the server may reach; they are not moved. }
+        readWay: { type: string, enum: [rescue, image], description: image for a Windows virtual server. }
+        rescueAllowed: { type: boolean, description: The source's CLASSIC_ALLOW_RESCUE. }
+        objectStorage: { type: boolean, description: The source names an Object Storage instance and a key for it, which the image way needs. }
+        rootPasswordRecorded: { type: boolean }
+    Settings:
+      type: object
+      properties:
+        defaultRegion: { type: string }
+        defaultWorkerProfile: { type: string }
+        defaultWorkerBootGB: { type: integer }
+        maxMoves: { type: integer }
+        maxVeeamMoves: { type: integer }
+        accessGroup: { type: string }
+        vcenter: { type: string, description: The host of GOVC_URL; empty when vCenter is not set. }
+        vbr: { type: string, description: The host of VBR_URL; empty when VBR is not set. }
+        hyperv: { type: string, description: The host of HYPERV_URL; empty when Hyper-V is not set. }
+        ocpv: { type: string, description: The host of OCPV_API_URL; empty when OpenShift Virtualization is not set. }
+        classic: { type: string, description: The host of the Classic API of the default Classic account; empty when no Classic account is set. }
+        privateEndpoints: { type: boolean }
+        defaultTags: { type: array, items: { type: string }, description: V2V_DEFAULT_TAGS, which the page's plan form fills in when its Tags field is blank; empty means none. }
+        version: { type: string }
+    Source:
+      type: object
+      required: [name, kind, address, certificate, default, state]
+      properties:
+        name: { type: string, description: "The source's name. vcenter, vbr, hyperv, ocpv and classic are the sources made from the legacy variables." }
+        kind: { type: string, enum: [vcenter, vbr, hyperv, ocpv, classic] }
+        address: { type: string, description: "The lower-case scheme://host[:port] of the source's address, with no login, path or default port." }
+        certificate: { type: string, enum: [pinned, ca, not checked], description: "How v2vd checks the source's certificate: pinned (a vCenter's thumbprint), ca (an authority) or not checked." }
+        default: { type: boolean, description: True for the default source of its kind. }
+        state: { type: string, enum: [active, removing] }
+        reachable: { type: boolean, description: Whether the last check could connect; absent when v2vd runs no check. }
+        checkedAt: { type: string, format: date-time, description: When the last check ran. }
+        problem: { type: string, description: Why the last check failed. }
+    Session:
+      type: object
+      required: [user]
+      properties:
+        user: { type: string, description: The IBM Cloud IAM id of the signed-in user. }
+        email: { type: string }
+        csrf: { type: string, description: 'The session''s CSRF token. Only a cookie session has one.' }
+        expires: { type: string, format: date-time, description: When the session ends. }
+    Error:
+      type: object
+      required: [error, next]
+      properties:
+        error: { type: string, description: "What went wrong, in plain words." }
+        next: { type: string, description: A suggested next step. }
+        code: { type: string, description: "The stable code of this message, for example ip-outside-subnet. Every code has an entry in the help table." }
+        help: { type: string, description: "The path of the message's entry in the errors reference: /docs/reference/errors/#<code>." }
+        refusals:
+          type: array
+          description: "Present when a plan is refused: every reason, in order. code is the first one's code."
+          items: { $ref: "#/components/schemas/Message" }
+    Message:
+      type: object
+      required: [code, message, help]
+      properties:
+        code: { type: string, description: The stable code of the message. }
+        message: { type: string, description: The message in plain words. }
+        help: { type: string, description: "The path of the message's entry in the errors reference: /docs/reference/errors/#<code>." }
+    HelpEntry:
+      type: object
+      required: [code, kind, template, link]
+      properties:
+        code: { type: string }
+        kind: { type: string, enum: [Refusal, Warning, Note, Failure, Error, Command] }
+        template: { type: string, description: The message as a format; the values fill the verbs when the message is made. }
+        link: { type: string }
+    ProposeRequest:
+      type: object
+      required: [subnet]
+      properties:
+        vm: { type: string, description: "The virtual machine's name in vCenter; with source veeam, VBR's name for the machine; with source hyperv, the VM's name on the Hyper-V host; with source ocpv, the VirtualMachine's name in namespace; with source classic-vsi or classic-bm, the Classic id of the server, or its host name when only one server has it. An ova plan has none." }
+        subnet: { type: string, description: The IBM Cloud subnet id the new server goes in. }
+        ip: { type: string, description: A fixed address in the subnet; empty takes the next free one. }
+        region: { type: string, description: The IBM Cloud region; eu-de when empty. }
+        name: { type: string, description: The new server's name; derived from the machine's name when empty. }
+        profile: { type: string, description: The server profile; the smallest that fits when empty. }
+        stockImage: { type: string, description: The stock image; the newest Ubuntu or the guest's own family when empty. }
+        workerImage: { type: string, description: V2V_WORKER_IMAGE of v2vd when empty and set; otherwise the newest Ubuntu 24.04. }
+        workerPrebuilt: { type: boolean, description: "The worker image already holds every package, so the worker gets no package step. True also when the image is the V2V_WORKER_IMAGE of v2vd." }
+        workerProfile: { type: string, description: bx2-4x16 when empty. }
+        sshKey: { type: string }
+        workerBootGB: { type: integer, description: 50 when 0. }
+        warm: { type: boolean, description: Propose a warm move, which copies while the machine runs. }
+        tags: { type: array, items: { type: string } }
+        securityGroups: { type: array, items: { type: string }, description: Names or ids of security groups of the subnet's VPC; the plan gives them to the new server, and to the worker unless workerSecurityGroups is set. }
+        workerSecurityGroups: { type: array, items: { type: string }, description: The worker's own security groups of the subnet's VPC, instead of securityGroups. }
+        acceptDoubleCharge: { type: boolean, description: Allows licence keep on IBM's stock image of the guest's operating system, which charges for the licence twice (guest.acceptDoubleCharge). }
+        acceptNetworkStorageLeft: { type: boolean, description: "With source classic-vsi or classic-bm: the Classic Block and File Storage the server is attached to stays in Classic and is not moved (classic.acceptNetworkStorageLeft). A server with attached storage is refused without it." }
+        source: { type: string, enum: [vsphere, veeam, ova, hyperv, ocpv, classic-vsi, classic-bm], description: Where the machine comes from; vsphere when empty. }
+        targetKind: { type: string, enum: [vsi, bare-metal], description: "The kind of server the machine moves onto; vsi when empty. bare-metal takes a vsphere source only and needs profile." }
+        nicDriver: { type: string, enum: [same-kernel, newer-kernel, refuse], description: "With targetKind bare-metal: what the tool may do when the guest's kernel lacks the network card driver; same-kernel when empty." }
+        keepFailedHours: { type: integer, minimum: 0, maximum: 24, description: "With targetKind bare-metal: hours a server that failed its confirm step is kept stopped before the tool deletes it; 2 when absent, 0 deletes it at once." }
+        reuseServer: { type: string, description: "With targetKind bare-metal: the name or id of an existing bare metal server that the move stops, reinitializes with its image and key and writes the guest onto, instead of ordering one. It must be on the plan's profile, stopped or running, at the plan's ip, and not used by another running move. The tool never deletes it: on any ending it is left stopped or running." }
+        confirmWipe: { type: boolean, description: "With reuseServer: accepts that the move wipes the drives of a server this tool did not make (its name does not start with v2v-, or it is not in the plan's resource group). It takes effect only when v2vd's administrator has set V2V_REUSE_ALLOW_UNOWNED to true; otherwise that plan is refused with bm-reuse-not-ours." }
+        bareMetalDrives:
+          type: array
+          description: "With targetKind bare-metal: the server drive each named disk goes to, instead of the proposed one (boot disk on drive 0, each data disk on the next secondary drive)."
+          items:
+            type: object
+            required: [drive]
+            properties:
+              disk: { type: string, description: The source disk's name. The mapping goes by it. }
+              diskKey: { type: integer, description: The source disk's device key, read when disk is not given. }
+              drive: { type: integer, description: 0 for the boot drive, 1 or more for a secondary drive. }
+        sourceName: { type: string, description: "The source of that kind the machine is read from, as GET /sources names it; the default of the kind when empty. The plan names it only when it is not the default. An ova plan ignores it." }
+        ova: { type: string, description: With source ova, the https address of the OVA file, with its query string. }
+        sha256: { type: string, description: With source ova, the SHA-256 of the file. }
+        namespace: { type: string, description: With source ocpv, the namespace of the VM. }
+        stopSource: { type: boolean, description: With source hyperv or ocpv, lets v2vd stop the VM if it is running. Without it a running VM is refused. }
+        allowTurnOff: { type: boolean, description: With source hyperv, lets v2vd turn the VM off when the guest does not shut down in time. Needs stopSource. }
+        restorePoint: { type: string, description: With source veeam, a restore point id, latest, latest-full or a time; latest when empty. }
+        bootDisk: { type: string, description: With source veeam, the boot disk's name, largest or its position in the list; left to the plan when empty. }
+        malwareReason: { type: string, description: With source veeam, why a restore point VBR marks Suspicious or Infected may be moved. }
+        licence: { type: string, enum: [ibm, keep], description: With source veeam, whose licence the guest uses; ibm when empty. }
+        bitlockerAfterMove: { type: string, enum: [keep, suspend], description: "For a Windows guest with a BitLocker key in diskKeys. keep (the default): the move types the recovery key at the VNC console for the first start only, and it is typed at every later start. suspend: Windows suspends BitLocker protection after the first start, so later starts need nobody; the disk stays encrypted and its key is stored unprotected on it (guest.bitlockerAfterMove)." }
+        firmware: { type: string, enum: [bios, efi], description: With source veeam, what the backup boots with. VBR does not report it; an efi backup on a second-generation profile is refused when this is given. Empty means not known. }
+    BackedUpMachine:
+      type: object
+      description: A machine VBR holds restore points of.
+      properties:
+        name: { type: string }
+        backupId: { type: string }
+        platform: { type: string }
+        guestOsFamily: { type: string }
+        restorePoints: { type: integer }
+        latestRestorePointId: { type: string }
+        latestRestorePoint: { type: string, format: date-time }
+    RestorePoint:
+      type: object
+      description: A restore point as VBR describes it, and whether VBR holds a finished scan of it.
+      properties:
+        id: { type: string }
+        name: { type: string }
+        type: { type: string }
+        platformName: { type: string }
+        guestOsFamily: { type: string }
+        malwareStatus: { type: string }
+        creationTime: { type: string, format: date-time }
+        backupId: { type: string }
+        allowedOperations: { type: array, items: { type: string } }
+        originalSize: { type: integer }
+        scanned: { type: boolean, description: False when malwareStatus is NotScanned, Unknown or empty and no antivirus scan gave a verdict. }
+    Plan:
+      type: object
+      description: A move plan as POST /plans returns it. Every field is kept as made; edit it and send it back to POST /plans/check or POST /moves.
+      required: [version, mode, vm, guest, target, disks, worker]
+      properties:
+        version: { type: integer }
+        mode: { type: string, enum: [cold, warm] }
+        vm: { type: object }
+        guest: { type: object }
+        target: { type: object }
+        disks: { type: array, items: { type: object } }
+        worker: { type: object }
+        warm: { type: object }
+        source: { type: string, enum: [vsphere, veeam, ova, hyperv, ocpv, classic-vsi, classic-bm] }
+        sourceName: { type: string, description: "The source the plan reads from, present only when it is not the default of its kind, so a plan for the default reads as it did before sources were named. For a vSphere plan it must be the source at vm.vcenter (source-address-mismatch otherwise). An ova plan ignores it." }
+    SavedPlan:
+      type: object
+      required: [id, created, plan]
+      properties:
+        id: { type: string }
+        created: { type: string, format: date-time }
+        createdBy: { type: string }
+        plan: { $ref: "#/components/schemas/Plan" }
+        warnings: { type: array, items: { $ref: "#/components/schemas/Message" } }
+        sourceName: { type: string, description: The source the plan was proposed from, the default included. Absent for an OVA plan. }
+    StartRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [cold, warm], description: Must match the plan's mode. }
+        plan: { $ref: "#/components/schemas/Plan" }
+        planId: { type: string, description: The id of a saved plan. Send it alone to run that plan, or with plan when plan is an edited copy of it; an OVA address in plan that is this plan's address without its query gets the stored query back. }
+    Record:
+      type: object
+      description: A move's record.
+      properties:
+        id: { type: string }
+        startedBy: { type: string }
+        sourceName: { type: string, description: "In the move list and a start answer: the name of the source the move started on (source.name). Absent for a record made before sources were named." }
+        source:
+          type: object
+          description: The source the move started on, as it was then. Every later step of the move uses it, and refuses it when it is gone (source-removed) or at another address (source-address-mismatch). Absent in a record made before sources were named.
+          properties:
+            name: { type: string }
+            kind: { type: string, enum: [vcenter, vbr, hyperv, ocpv, classic] }
+            address: { type: string }
+        started: { type: string, format: date-time }
+        ended: { type: string, format: date-time }
+        plan: { $ref: "#/components/schemas/Plan" }
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              start: { type: string, format: date-time }
+              end: { type: string, format: date-time }
+              error: { type: string }
+        passes:
+          type: array
+          description: Every copy pass of a warm move, one entry per disk per pass.
+          items:
+            type: object
+            properties:
+              pass: { type: integer, description: "The warm pass number; 1 is the first copy. 0 or absent on a cold move or an older record." }
+              disk: { type: string }
+              bytes: { type: integer }
+              start: { type: string, format: date-time }
+              end: { type: string, format: date-time }
+              rate: { type: number, description: Bytes per second. }
+        ledger: { type: object }
+        outcome:
+          type: object
+          properties:
+            status: { type: string, enum: [running, succeeded, failed] }
+            failedStep: { type: string }
+            error: { type: string }
+            errorCode: { type: string }
+            targetInstanceId: { type: string }
+            targetIp: { type: string }
+        warm: { type: object }
+        bareMetal:
+          type: object
+          description: What a move onto a bare metal server keeps; absent for any other move.
+          properties:
+            serverId: { type: string }
+            reused: { type: boolean, description: "True when the move reinitialized a server that already existed (plan reuseServer). Nothing was ordered, so ordered stays absent and serverHours is 0, and the tool never deletes the server." }
+            profile: { type: string }
+            imageName: { type: string }
+            licence: { type: string }
+            hourlyUsd: { type: number, description: The hourly price of the server when the move started; absent when the catalog gave none. }
+            hourlyKnown: { type: boolean }
+            ordered: { type: string, format: date-time }
+            running: { type: string, format: date-time }
+            deleted: { type: string, format: date-time }
+            drives: { type: array, items: { type: object, properties: { path: { type: string }, sizeBytes: { type: integer } } } }
+            driver: { type: object, description: "The network card driver step: mode, kernelBefore, packages and bootKernel." }
+            ramRetried: { type: boolean }
+            restartedDuringCopy: { type: boolean }
+            consolePath: { type: string, description: The file in the move's folder that holds the console output. }
+            promptSeen: { type: boolean }
+            driverLoadSeen: { type: boolean }
+            failedAt: { type: string, format: date-time }
+            deleteAt: { type: string, format: date-time, description: When v2vd deletes a kept failed server. }
+    BareMetalBill:
+      type: object
+      description: The server-hours a bare metal server has billed, from its order until its delete or until now, and an estimate of their cost. The bill is IBM's.
+      required: [serverHours, estimatedUsd, hourlyUsd, hourlyKnown]
+      properties:
+        serverHours: { type: number, description: 0 for a server not ordered yet. }
+        estimatedUsd: { type: number, description: Server-hours at hourlyUsd; 0 when hourlyKnown is false. }
+        hourlyUsd: { type: number, description: The hourly price read when the move started; 0 when hourlyKnown is false. }
+        hourlyKnown: { type: boolean, description: False when the catalog gave no price. }
+    MoveView:
+      type: object
+      required: [record, runHere, predicted]
+      properties:
+        record: { $ref: "#/components/schemas/Record" }
+        runHere: { type: boolean, description: True when v2vd runs the move now. }
+        sourceName: { type: string, description: The source the move started on. Absent for a record made before sources were named. }
+        attention:
+          description: Why v2vd did not continue a running move it could not resume.
+          $ref: "#/components/schemas/Message"
+        predicted:
+          type: object
+          description: How long a switchover would stop the VM, in nanoseconds. "known" is false until a repeat pass has finished.
+          properties:
+            total: { type: integer }
+            shutdown: { type: integer }
+            finalPass: { type: integer }
+            convert: { type: integer }
+            create: { type: integer }
+            known: { type: boolean }
+        measured: { type: integer, description: How long the VM was stopped, in nanoseconds, once the new server has answered. }
+        bareMetalBill:
+          description: What the server of a bare metal move has billed, as of this answer; absent for any other move.
+          $ref: "#/components/schemas/BareMetalBill"

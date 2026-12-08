@@ -1,0 +1,658 @@
+@use '@carbon/react/scss/config' with (
+  $css--font-face: false
+);
+@use '@carbon/react';
+@use '@carbon/react/scss/spacing' as *;
+@use '@carbon/react/scss/theme' as *;
+@use '@carbon/react/scss/type' as *;
+@use '@carbon/react/scss/themes';
+@use '@carbon/react/scss/theme' as carbon-theme;
+@use './fonts';
+
+// Carbon's white theme by default, and its g100 theme when the computer is set to dark.
+:root {
+  @include carbon-theme.theme(themes.$white);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    @include carbon-theme.theme(themes.$g100);
+    color-scheme: dark;
+  }
+}
+
+body {
+  margin: 0;
+  background: $background;
+  color: $text-primary;
+}
+
+// The console's header: 50 px, the page's own background, a subtle line under it.
+$v2v-header-height: 3.125rem;
+$v2v-nav-width: 16rem;
+
+.v2v-header.cds--header {
+  block-size: $v2v-header-height;
+  background: $background;
+  border-block-end: 1px solid $border-subtle-01;
+}
+
+.v2v-header .cds--header__name {
+  @include type-style('body-compact-01');
+  font-weight: 400;
+  padding-inline: $spacing-05 $spacing-07;
+}
+
+.v2v-header .cds--header__name--prefix {
+  font-weight: 400;
+}
+
+.v2v-product {
+  font-weight: 600;
+  padding-inline-start: $spacing-02;
+}
+
+.v2v-account {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  padding-inline: $spacing-05;
+  border-inline-start: 1px solid $border-subtle-01;
+  color: $icon-primary;
+}
+
+// The console's left navigation: a section title, 36 px items with a 16 px icon, the current page marked by
+// the selected background, semibold text and a blue bar on its left edge.
+.v2v-sidenav.cds--side-nav {
+  inset-block-start: $v2v-header-height;
+  background: $background;
+  border-inline-end: 1px solid $border-subtle-01;
+}
+
+.v2v-sidenav-title {
+  @include type-style('heading-compact-01');
+  color: $text-primary;
+  padding: $spacing-06 $spacing-05 $spacing-05;
+  margin: 0;
+}
+
+.v2v-sidenav .cds--side-nav__link {
+  min-block-size: 2.25rem;
+  block-size: 2.25rem;
+}
+
+.v2v-sidenav .cds--side-nav__link-text {
+  @include type-style('body-compact-01');
+  color: $text-secondary;
+}
+
+.v2v-sidenav .cds--side-nav__link:hover .cds--side-nav__link-text {
+  color: $text-primary;
+}
+
+.v2v-sidenav .cds--side-nav__link--current,
+.v2v-sidenav a.cds--side-nav__link[aria-current='page'] {
+  background: $layer-selected-01;
+
+  .cds--side-nav__link-text {
+    color: $text-primary;
+    font-weight: 600;
+  }
+
+  &::before {
+    background-color: $border-interactive;
+    inline-size: 3px;
+  }
+}
+
+.v2v-sidenav .cds--side-nav__icon > svg {
+  fill: $icon-secondary;
+}
+
+// The page sits to the right of the navigation, left-aligned, not in a centred column.
+.v2v-content {
+  padding: $spacing-07 $spacing-07 $spacing-09;
+  margin-block-start: $v2v-header-height;
+  background: $background;
+  min-block-size: calc(100vh - #{$v2v-header-height});
+  box-sizing: border-box;
+}
+
+@media (min-width: 66rem) {
+  .v2v-content--with-nav {
+    margin-inline-start: $v2v-nav-width;
+  }
+}
+
+@media (max-width: 42rem) {
+  .v2v-content {
+    padding-inline: $spacing-05;
+  }
+}
+
+// A page's header: breadcrumb, then the title (28 px light), then what the console puts beside it.
+.v2v-breadcrumb {
+  margin-block-end: $spacing-05;
+}
+
+.v2v-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+  margin-block: $spacing-05 $spacing-07;
+}
+
+.v2v-page-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-05;
+  min-inline-size: 0;
+}
+
+.v2v-page-title {
+  @include type-style('heading-05');
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+  font-weight: 300;
+  color: $text-primary;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.v2v-page-header-end {
+  display: flex;
+  align-items: center;
+  gap: $spacing-05;
+}
+
+.v2v-actions-menu .cds--menu-button__trigger {
+  min-inline-size: 10rem;
+}
+
+// A status as the console shows it: a 16 px icon and plain text.
+.v2v-status {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+  @include type-style('body-compact-01');
+  color: $text-primary;
+  white-space: nowrap;
+
+  svg {
+    flex: none;
+  }
+}
+
+.v2v-status--running svg {
+  fill: $support-info;
+}
+
+.v2v-status--succeeded svg {
+  fill: $support-success;
+}
+
+.v2v-status--failed svg {
+  fill: $support-error;
+}
+
+.v2v-status--fell-back svg {
+  fill: $support-warning;
+}
+
+.v2v-status--cancelled svg {
+  fill: $icon-secondary;
+}
+
+// The list pages: one table the full width of the page, its toolbar on the layer colour, the header row a
+// step lighter, and the pagination bar at its foot.
+.v2v-list .cds--data-table-container {
+  padding-block-start: 0;
+  min-inline-size: 0;
+}
+
+.v2v-list .cds--data-table thead th,
+.v2v-list .cds--data-table thead tr {
+  background: $layer-accent-01;
+}
+
+.v2v-list .cds--table-toolbar {
+  background: $layer-01;
+}
+
+.v2v-list .cds--toolbar-content .cds--btn--primary {
+  min-inline-size: 10rem;
+}
+
+.v2v-list .cds--pagination {
+  border-block-start: 1px solid $border-subtle-01;
+}
+
+.v2v-list .cds--table-column-menu {
+  inline-size: 3rem;
+}
+
+.v2v-table-scroll {
+  overflow-x: auto;
+}
+
+// The detail pages: content in tiles, a wide column and a narrower one beside it.
+.v2v-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+  gap: $spacing-05;
+  align-items: start;
+}
+
+@media (max-width: 82rem) {
+  .v2v-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.v2v-detail-main,
+.v2v-detail-side {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+  min-inline-size: 0;
+}
+
+.v2v-tile.cds--tile {
+  padding: $spacing-05;
+  background: $layer-01;
+  min-inline-size: 0;
+
+  > h2 {
+    @include type-style('heading-03');
+    margin: 0 0 $spacing-06;
+  }
+
+  > h3 {
+    @include type-style('heading-compact-01');
+    margin: 0 0 $spacing-05;
+  }
+}
+
+.v2v-tabs {
+  margin-block-end: $spacing-06;
+}
+
+.v2v-tab-panel {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.v2v-notice-list {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+
+  .cds--inline-notification {
+    max-inline-size: none;
+    margin-block: 0;
+  }
+}
+
+.v2v-banner {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+  margin-block-end: $spacing-06;
+
+  &:empty {
+    display: none;
+  }
+
+  p,
+  .v2v-help-link {
+    margin: 0;
+  }
+
+  .cds--inline-notification {
+    max-inline-size: none;
+    margin-block: 0;
+  }
+}
+
+// The create page: the form on the left, the Summary panel on the right, which stays in view.
+.v2v-create {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: $spacing-07;
+  align-items: start;
+}
+
+@media (max-width: 66rem) {
+  .v2v-create {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.v2v-create-form {
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-06;
+
+  > h2 {
+    @include type-style('heading-03');
+    margin: 0;
+  }
+}
+
+.v2v-create-progress {
+  margin-block-end: $spacing-07;
+}
+
+.v2v-summary-panel {
+  position: sticky;
+  inset-block-start: calc(#{$v2v-header-height} + #{$spacing-05});
+  background: $layer-01;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 24rem;
+
+  h2 {
+    @include type-style('heading-03');
+    margin: 0;
+    padding: $spacing-05;
+  }
+}
+
+.v2v-summary-panel-body {
+  flex: 1;
+  padding: 0 $spacing-05 $spacing-05;
+
+  dl {
+    margin: 0;
+  }
+
+  dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: $spacing-05;
+    padding-block: $spacing-03;
+    border-block-end: 1px solid $border-subtle-01;
+  }
+
+  dt {
+    @include type-style('body-compact-01');
+    font-weight: 600;
+    color: $text-primary;
+  }
+
+  dd {
+    @include type-style('body-compact-01');
+    color: $text-secondary;
+    margin: 0;
+    text-align: end;
+    overflow-wrap: anywhere;
+  }
+
+  p {
+    @include type-style('body-compact-01');
+    color: $text-secondary;
+  }
+}
+
+.v2v-summary-panel-foot {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+  padding: $spacing-05;
+  border-block-start: 1px solid $border-subtle-01;
+
+  .cds--btn {
+    inline-size: 100%;
+    max-inline-size: none;
+  }
+
+  .v2v-why {
+    @include type-style('helper-text-01');
+    color: $text-secondary;
+    margin: 0;
+  }
+}
+
+.v2v-label-value {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: $spacing-06 $spacing-07;
+  margin: 0;
+
+  dt {
+    @include type-style('label-01');
+    color: $text-secondary;
+    margin-block-end: $spacing-02;
+  }
+
+  dd {
+    @include type-style('body-compact-01');
+    color: $text-primary;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.v2v-tile-links {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v2v-signin {
+  max-width: 28rem;
+  margin: $spacing-10 auto;
+  padding: 0 $spacing-05;
+}
+
+.v2v-version {
+  align-self: center;
+  padding-right: $spacing-05;
+  color: $text-secondary;
+  @include type-style('body-compact-01');
+}
+
+.v2v-user {
+  align-self: center;
+  color: $text-primary;
+  @include type-style('body-compact-01');
+}
+
+.v2v-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: $spacing-05;
+  margin-bottom: $spacing-05;
+}
+
+.v2v-buttons {
+  display: flex;
+  gap: $spacing-05;
+}
+
+.v2v-log {
+  max-height: 32rem;
+  overflow: auto;
+  padding: $spacing-05;
+  margin: 0;
+  background: $layer-02;
+  color: $text-primary;
+  font-family: 'IBM Plex Mono', monospace;
+  @include type-style('code-01');
+  white-space: pre-wrap;
+}
+
+.v2v-help-link {
+  margin: 0.25rem 0 1rem;
+}
+
+.v2v-field {
+  position: relative;
+}
+
+.v2v-field-help {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+
+.v2v-field-help-link {
+  margin-block-start: $spacing-03;
+}
+
+.v2v-summary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: $spacing-03 $spacing-06;
+  margin-bottom: $spacing-05;
+
+  > div {
+    display: contents;
+  }
+
+  dt {
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.v2v-why {
+  align-self: center;
+}
+
+.v2v-lede {
+  margin-top: $spacing-03;
+}
+
+.v2v-nowrap {
+  white-space: nowrap;
+}
+
+.v2v-truncate {
+  display: block;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2v-sub {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--cds-text-secondary, #525252);
+}
+
+.v2v-blocker {
+  display: block;
+  color: $support-error;
+}
+
+// Pages with a plain title (help, not found) use the console's title style too.
+.v2v-content > h1 {
+  @include type-style('heading-05');
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+  font-weight: 300;
+  margin: $spacing-05 0 $spacing-07;
+}
+
+.v2v-page-lede {
+  margin: (-$spacing-05) 0 $spacing-06;
+  color: $text-secondary;
+  max-inline-size: 60rem;
+}
+
+// The console's create form keeps its single fields about 400 px wide; tables in the form use the full width.
+.v2v-create-form .cds--text-input-wrapper,
+.v2v-create-form .cds--select,
+.v2v-create-form .cds--number,
+.v2v-create-form .cds--dropdown__wrapper,
+.v2v-create-form .cds--combo-box {
+  max-inline-size: 25rem;
+}
+
+.v2v-console-controls {
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-block: $spacing-05;
+}
+
+// Links in the page are the console's: link colour, no underline until hovered.
+.v2v-content a:not(.cds--btn):not(.cds--side-nav__link) {
+  color: $link-primary;
+  text-decoration: none;
+
+  &:hover {
+    color: $link-primary-hover;
+    text-decoration: underline;
+  }
+
+  &:visited {
+    color: $link-primary;
+  }
+}
+
+// A field and its button on one line: the button lines up with the field, not with its helper text.
+.v2v-create-form form.v2v-buttons {
+  align-items: flex-start;
+
+  > .cds--btn {
+    margin-block-start: 1.5rem;
+  }
+}
+
+// A form page that stacks fields, section headings, notices and buttons: a gap between them, room above each section
+// heading, and room under the last button.
+.v2v-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-06;
+  padding-block-end: $spacing-09;
+
+  h2,
+  h3 {
+    @include type-style('heading-03');
+    margin-block-start: $spacing-08;
+    margin-block-end: 0;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .cds--text-input-wrapper,
+  .cds--select {
+    max-inline-size: 25rem;
+  }
+
+  > .cds--btn {
+    align-self: flex-start;
+  }
+
+  .v2v-mapping-row {
+    align-items: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .v2v-table-scroll .cds--text-input-wrapper,
+  .v2v-table-scroll .cds--select {
+    max-inline-size: none;
+  }
+}

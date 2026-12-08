@@ -1,0 +1,63 @@
+version: 1
+vm:
+  vcenter: "vc.example"
+  moref: "vm-42"
+  name: "app01"
+  nics:
+    - key: 4000
+      label: "Network adapter 1"
+      mac: "00:50:56:aa:bb:cc"
+      ips:
+        - "10.0.0.10"
+        - "fe80::1"
+      carried: true
+    - key: 4001
+      label: "Network adapter 2"
+      mac: "00:50:56:aa:bb:dd"
+guest:
+  family: "linux"
+  os: "ubuntu"
+  firmware: "bios"
+  toolsRunning: true
+target:
+  region: "eu-de"
+  zone: "eu-de-3"
+  resourceGroup: "vsphere-2-vpc-rg"
+  vpc: "v2v-vpc"
+  subnet: "v2v-subnet"
+  ip: "10.0.0.10"
+  securityGroups:
+    - "v2v-sg"
+  name: "app01"
+  profile: "bx3d-2x10"
+  stockImage: "ibm-ubuntu-24-04-minimal-amd64-1"
+worker:
+  profile: "bx2-4x16"
+  image: "v2v-worker-1"
+  bootGB: 50
+  prebuilt: true
+  securityGroups:
+    - "v2v-sg"
+disks:
+  - key: 2000
+    name: "app01.vmdk"
+    sizeBytes: 32212254720
+    role: "boot"
+    capacityGB: 30
+    volumeProfile: "general-purpose"
+    datastore: "ds1"
+    datastoreType: "nfs"
+  - key: 2001
+    name: "app01_1.vmdk"
+    sizeBytes: 53687091200
+    role: "data"
+    capacityGB: 50
+    volumeProfile: "general-purpose"
+    datastore: "ds1"
+    datastoreType: "nfs"
+mode: "warm"
+warm:
+  intervalMinutes: 60
+  finalPassMinutes: 5
+  maxCatchUpPasses: 8
+  stopWaitMinutes: 10

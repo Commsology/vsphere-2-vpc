@@ -1,0 +1,28 @@
+Move:       cold-1
+Source:     vSphere VM web-cold-1 (source: (before several sources), vc.example, vm-1)
+Mode:       cold
+Started by: ann@example.com (IBMid-1)
+Started:    2026-11-20T10:00:00Z
+Ended:      2026-11-20T11:00:00Z
+Status:     failed
+Failed step: copy
+Error:      boom
+Error code: step-copy-convert-failed
+Measured stop:  not measured
+Predicted stop: not predicted
+
+Steps:
+  snapshot  30s
+  copy  9m30s error: boom
+
+Passes:
+  disk disk0 pass 0 bytes 1073741824 rate 107374182 B/s
+
+Ledger:
+  volume v2v-vol r010-1 kept
+
+Warnings:
+  a warning
+
+Notes:
+  a note

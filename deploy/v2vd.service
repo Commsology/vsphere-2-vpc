@@ -1,0 +1,41 @@
+# Copied from veeam-vpc-restore@14e0e58 deploy/terraform/templates/vvrd.service; changed: v2vd for vvrd; no host-pinning step; KillSignal and TimeoutStopSec, so a stop lets every move finish its tidy or fallback; the data directory in the environment.
+[Unit]
+Description=v2vd, the vSphere to VPC move server
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/var/lib/v2vd
+
+[Service]
+User=v2vd
+Group=v2vd
+EnvironmentFile=/etc/v2vd.env
+Environment=V2V_DATA_DIR=/var/lib/v2vd
+# systemd reads the env file only at start; v2vd reads it again itself at a reload, for the source settings and logins.
+Environment=V2V_ENV_FILE=/etc/v2vd.env
+ExecStart=/usr/local/bin/v2vd
+# systemctl reload v2vd applies a change to the sources or their logins without stopping moves (SIGHUP). Any other
+# change to the env file still needs systemctl restart v2vd, and the reload logs which setting.
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+# v2vd exits when it cannot reach vCenter at start. The delay between restarts grows from 5 seconds to 5 minutes in 6
+# steps (systemd 254 or later; an older systemd ignores these two lines and keeps the fixed 5 seconds), so the journal
+# does not fill (systemd counts the steps from the last manual start, so after six restarts every later crash waits
+# 5 minutes until `systemctl restart v2vd`), and systemd never gives up, so v2vd starts again by itself once vCenter answers.
+RestartSteps=6
+RestartMaxDelaySec=5min
+# SIGTERM makes v2vd stop accepting calls and stop each move the way the command line does, then wait for every move
+# to return. The longest case is a SIGTERM while a warm move stops its source: that waits up to 125 minutes (the
+# longest stop wait a plan allows, 120, plus 5), and the fallback then stops the target and powers the source on,
+# each up to 20 minutes, so systemd waits 3 hours 30 minutes. A Veeam move does not wait for its tidy-up: the stop
+# withdraws VBR's presentation (at most one minute) and leaves the rest to the next start.
+KillSignal=SIGTERM
+TimeoutStopSec=210min
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/v2vd
+
+[Install]
+WantedBy=multi-user.target

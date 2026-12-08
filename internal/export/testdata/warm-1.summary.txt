@@ -1,0 +1,21 @@
+Move:       warm-1
+Source:     vSphere VM web-warm-1 (source: (before several sources), vc.example, vm-1)
+Mode:       warm
+Started by: -
+Started:    2026-11-20T10:00:00Z
+Ended:      2026-11-20T11:00:00Z
+Status:     succeeded
+Measured stop:  5m0s
+Predicted stop: 4m35s
+
+Steps:
+
+Passes:
+  disk disk0 pass 1 bytes 2147483648 rate 100000000 B/s
+  disk disk0 pass 2 bytes 1048576 rate 200000 B/s
+
+Ledger:
+
+Warnings:
+
+Notes:

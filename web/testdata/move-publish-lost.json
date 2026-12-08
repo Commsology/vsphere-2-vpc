@@ -1,0 +1,151 @@
+{
+  "id": "m1a2b3c4",
+  "startedBy": "ann@example.com (iam-1)",
+  "started": "2026-11-26T10:00:00Z",
+  "ended": "2026-11-26T10:00:00Z",
+  "plan": {
+    "version": 1,
+    "source": "veeam",
+    "vm": {
+      "vcenter": "",
+      "moref": "",
+      "name": "app01"
+    },
+    "guest": {
+      "family": "linux",
+      "os": "Ubuntu Linux (64-bit)",
+      "firmware": "bios",
+      "bootLayout": "mbr"
+    },
+    "target": {
+      "region": "eu-de",
+      "zone": "eu-de-3",
+      "resourceGroup": "rg",
+      "vpc": "vpc",
+      "subnet": "sn",
+      "ip": "10.0.0.77",
+      "name": "app01-moved",
+      "profile": "bx2-2x8",
+      "stockImage": "ibm-ubuntu-24-04-3-minimal-amd64-2",
+      "secureBoot": false
+    },
+    "worker": {
+      "profile": "bx2-4x16",
+      "image": "ubuntu-img",
+      "bootGB": 50
+    },
+    "disks": [
+      {
+        "key": 0,
+        "name": "disk-a",
+        "sizeBytes": 32212254720,
+        "role": "boot",
+        "capacityGB": 30,
+        "volumeProfile": "general-purpose",
+        "datastore": "",
+        "datastoreType": ""
+      },
+      {
+        "key": 0,
+        "name": "disk-b",
+        "sizeBytes": 5368709120,
+        "role": "data",
+        "capacityGB": 10,
+        "volumeProfile": "general-purpose",
+        "datastore": "",
+        "datastoreType": ""
+      }
+    ],
+    "mode": "cold",
+    "backup": {
+      "machine": "app01",
+      "restorePoint": {
+        "id": "rp1",
+        "malwareStatus": "Clean",
+        "scanned": true
+      },
+      "malware": {}
+    }
+  },
+  "steps": [
+    {
+      "name": "1-plan-check",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z"
+    },
+    {
+      "name": "2-worker",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z"
+    },
+    {
+      "name": "3-present",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z",
+      "error": "reply lost"
+    },
+    {
+      "name": "11-finish",
+      "start": "2026-11-26T10:00:00Z",
+      "end": "2026-11-26T10:00:00Z",
+      "error": "the tidy-up could not remove: vbr-publish v2v-t-m1a2b3c4-publish: VBR may still present a restore point for move m1a2b3c4, but the tool holds no mount id for v2v-t-m1a2b3c4-publish, so it cannot withdraw it; in VBR, find the publish session whose reason is \"v2v move m1a2b3c4\" and unpublish it, then run: v2v move release m1a2b3c4 --publish-withdrawn"
+    }
+  ],
+  "ledger": {
+    "entries": [
+      {
+        "type": "reserved-ip",
+        "name": "v2v-t-m1a2b3c4-ip",
+        "id": "rip-1",
+        "state": "deleted",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "tidy-up"
+      },
+      {
+        "type": "ssh-key",
+        "name": "v2v-t-m1a2b3c4-key",
+        "id": "key-0001",
+        "state": "deleted",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "tidy-up"
+      },
+      {
+        "type": "volume",
+        "name": "v2v-t-m1a2b3c4-worker-boot",
+        "state": "deleted",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "tidy-up"
+      },
+      {
+        "type": "reserved-ip",
+        "name": "v2v-t-m1a2b3c4-worker-ip",
+        "id": "rip-2",
+        "state": "deleted",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "tidy-up"
+      },
+      {
+        "type": "instance",
+        "name": "v2v-t-m1a2b3c4-worker",
+        "id": "inst-0002",
+        "state": "deleted",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "tidy-up"
+      },
+      {
+        "type": "vbr-publish",
+        "name": "v2v-t-m1a2b3c4-publish",
+        "state": "tidy-failed",
+        "time": "2026-11-26T10:00:00Z",
+        "note": "VBR may still present a restore point for move m1a2b3c4, but the tool holds no mount id for v2v-t-m1a2b3c4-publish, so it cannot withdraw it; in VBR, find the publish session whose reason is \"v2v move m1a2b3c4\" and unpublish it, then run: v2v move release m1a2b3c4 --publish-withdrawn"
+      }
+    ]
+  },
+  "outcome": {
+    "status": "failed",
+    "failedStep": "3-present",
+    "error": "reply lost",
+    "errorCode": "step-present-failed"
+  },
+  "step": "11-finish"
+}

@@ -1,0 +1,30 @@
+package main
+
+// legacyGolden is name, error text and code of each legacy case, as main at 8b7dad4f gave them.
+var legacyGolden = [][3]string{
+	{"full", "", ""},
+	{"only one password set", "IC_API_KEY is not set; v2vd cannot start without it. Set it in the environment file and start v2vd again\nV2V_ACCESS_GROUP_ID is not set; v2vd cannot start without it. Set it in the environment file and start v2vd again\nthe vCenter settings are incomplete; set GOVC_URL, GOVC_USERNAME, GOVC_THUMBPRINT", "v2vd-setting-missing"},
+	{"nothing set", "IC_API_KEY is not set; v2vd cannot start without it. Set it in the environment file and start v2vd again\nV2V_ACCESS_GROUP_ID is not set; v2vd cannot start without it. Set it in the environment file and start v2vd again\nv2vd has no source to move from; set the vCenter settings (GOVC_URL, GOVC_USERNAME, GOVC_PASSWORD and GOVC_THUMBPRINT), the VBR settings (VBR_URL, VBR_USERNAME and VBR_PASSWORD) or the Hyper-V settings (HYPERV_URL, HYPERV_USERNAME, HYPERV_PASSWORD and HYPERV_SHARE), the OpenShift Virtualization settings (OCPV_API_URL and OCPV_TOKEN), the Classic settings (CLASSIC_API_KEY), or more than one group", "v2vd-setting-missing"},
+	{"only vbr", "", ""},
+	{"vcenter and vbr", "", ""},
+	{"no source", "v2vd has no source to move from; set the vCenter settings (GOVC_URL, GOVC_USERNAME, GOVC_PASSWORD and GOVC_THUMBPRINT), the VBR settings (VBR_URL, VBR_USERNAME and VBR_PASSWORD) or the Hyper-V settings (HYPERV_URL, HYPERV_USERNAME, HYPERV_PASSWORD and HYPERV_SHARE), the OpenShift Virtualization settings (OCPV_API_URL and OCPV_TOKEN), the Classic settings (CLASSIC_API_KEY), or more than one group", "no-source-configured"},
+	{"partial vbr", "the VBR settings are incomplete; set VBR_USERNAME", "vbr-settings-incomplete"},
+	{"partial vcenter with vbr", "the vCenter settings are incomplete; set GOVC_THUMBPRINT", "vcenter-settings-incomplete"},
+	{"both vbr tls", "VBR_CA_FILE and VBR_INSECURE_TLS=true are both set; use one of them, and prefer VBR_CA_FILE", "vbr-tls-both-settings"},
+	{"no access group", "V2V_ACCESS_GROUP_ID is not set; v2vd cannot start without it. Set it in the environment file and start v2vd again", "v2vd-setting-missing"},
+	{"bad max moves", "V2V_MAX_MOVES must be a whole number of 1 or more", "v2vd-setting-invalid"},
+	{"bad vbr insecure", "VBR_INSECURE_TLS must be true or false", "v2vd-setting-invalid"},
+	{"bad private endpoints", "V2V_PRIVATE_ENDPOINTS must be true or false", "v2vd-setting-invalid"},
+	{"only hyperv", "", ""},
+	{"partial hyperv", "the Hyper-V settings are incomplete; set HYPERV_USERNAME, HYPERV_SHARE", "hyperv-settings-incomplete"},
+	{"both hyperv tls", "HYPERV_CA_FILE and HYPERV_INSECURE_TLS=true are both set; use one of them, and prefer HYPERV_CA_FILE", "hyperv-tls-both-settings"},
+	{"bad hyperv share", "HYPERV_SHARE must be the SMB path of the share that holds the VM folders, such as \\\\host\\VMShare, with no . or .. in it", "hyperv-share-invalid"},
+	{"bad hyperv url", "HYPERV_URL must be the https address of the host's WinRM service, such as https://host:5986/wsman, with no user name, password or query; WinRM is used over https only", "hyperv-url-invalid"},
+	{"bad hyperv smb", "HYPERV_SMB_NO_ENCRYPTION must be true or false", "v2vd-setting-invalid"},
+	{"only ocpv", "", ""},
+	{"partial ocpv", "the OpenShift Virtualization settings are incomplete; set OCPV_API_URL", "ocpv-settings-incomplete"},
+	{"both ocpv tls", "OCPV_CA_FILE and OCPV_INSECURE_TLS=true are both set; use one of them, and prefer OCPV_CA_FILE", "ocpv-tls-both-settings"},
+	{"bad ocpv url", "OCPV_API_URL must be the https address of the cluster's API server, such as https://api.cluster.example:6443, with no user name, password, path or query; it must have no path", "ocpv-url-invalid"},
+	{"every fault at once", "V2V_PRIVATE_ENDPOINTS must be true or false\nIC_API_KEY is not set; v2vd cannot start without it. Set it in the environment file and start v2vd again\nV2V_ACCESS_GROUP_ID is not set; v2vd cannot start without it. Set it in the environment file and start v2vd again\nthe vCenter settings are incomplete; set GOVC_USERNAME, GOVC_PASSWORD, GOVC_THUMBPRINT\nthe VBR settings are incomplete; set VBR_USERNAME, VBR_PASSWORD\nthe Hyper-V settings are incomplete; set HYPERV_URL, HYPERV_USERNAME, HYPERV_PASSWORD\nthe OpenShift Virtualization settings are incomplete; set OCPV_API_URL\nV2V_MAX_MOVES must be a whole number of 1 or more", "v2vd-setting-invalid"},
+	{"sources file variable empty", "", ""},
+}

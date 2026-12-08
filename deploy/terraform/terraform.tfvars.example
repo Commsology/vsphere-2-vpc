@@ -1,0 +1,36 @@
+# Copy to terraform.tfvars (git ignores that file) and fill in. None of these values is a secret.
+# The IBM Cloud key for Terraform itself comes from the environment:  export IC_API_KEY=...
+region              = "eu-de"
+resource_group_name = "vsphere-2-vpc-rg"
+tags                = ["project:vsphere-2-vpc"]
+name_prefix         = "v2v"
+vpc_name            = "my-vpc"
+subnet_name         = "my-subnet"
+ssh_key_name        = "my-ssh-key"
+allowed_cidrs       = ["10.0.0.0/24"]   # your VPN or jump host range; 0.0.0.0/0 is refused
+access_group_name   = "my-access-group" # or access_group_id = "AccessGroupId-..."; set exactly one
+cos_instance_name   = "my-cos-instance"
+v2vd_binary_path    = "../../bin/v2vd-linux-amd64" # make v2vd
+v2v_binary_path     = "../../bin/v2v-linux-amd64"  # make v2v-linux; optional
+
+# At least one source. The logins are not set here; give them after apply with v2v-set-credentials.
+vcenter_url        = "https://vcenter.example.com/sdk"
+vcenter_thumbprint = "AA:BB:CC:..."
+#vcenter_ip        = "10.20.30.40" # when the VPC cannot resolve the name in vcenter_url
+#vbr_url           = "https://10.0.0.10:9419"
+#vbr_ca_pem        = "-----BEGIN CERTIFICATE-----..." # or vbr_insecure_tls = true, not both
+#hyperv_url        = "https://hv.example.com:5986/wsman" # with hyperv_share; hyperv_ca_pem or hyperv_insecure_tls, not both
+#hyperv_share      = "\\\\hv.example.com\\VMShare"
+#ocpv_api_url      = "https://api.cluster.example.com:6443" # ocpv_ca_pem or ocpv_insecure_tls, not both
+#classic_source    = true  # a Classic account; give its API key after apply with v2v-set-credentials classic
+#classic_allow_rescue = true # false forbids starting a Classic server's rescue system
+
+# More sources, each with a name of your own (docs/guide/several-sources.md). The names vcenter, vbr, hyperv, ocpv and classic are
+# the sources of the variables above and are reserved. Run the commands in the sources_credentials_commands output after apply.
+#sources = [
+#  { name = "paris-vc", kind = "vcenter", url = "https://vc-paris.example.com/sdk", thumbprint = "12:34:...", ip = "10.40.0.7" },
+#  { name = "paris-vbr", kind = "vbr", url = "https://10.40.0.20:9419", insecure_tls = true },
+#]
+
+#private_only          = true  # the subnet has no public gateway
+#transit_gateway_name  = "my-tgw"

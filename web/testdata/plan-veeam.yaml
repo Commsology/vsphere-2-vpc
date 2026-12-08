@@ -1,0 +1,43 @@
+version: 1
+source: "veeam"
+vm:
+  name: "win01"
+guest:
+  family: "windows"
+  os: "Windows Server 2022"
+  firmware: "efi"
+  licence: "ibm"
+target:
+  region: "eu-de"
+  zone: "eu-de-3"
+  resourceGroup: "vsphere-2-vpc-rg"
+  vpc: "v2v-vpc"
+  subnet: "v2v-subnet"
+  ip: "10.0.0.50"
+  name: "win01"
+  profile: "bx3d-4x20"
+  stockImage: "ibm-windows-server-2022-full-standard-amd64-42"
+  sshKey: "ops-rsa"
+worker:
+  profile: "bx2-4x16"
+  image: "v2v-worker-1"
+  bootGB: 50
+disks:
+  - key: 0
+    name: "win01-disk0"
+    sizeBytes: 107374182400
+    role: "boot"
+    capacityGB: 100
+    volumeProfile: "general-purpose"
+mode: "cold"
+backup:
+  machine: "win01"
+  restorePoint:
+    id: "rp-new"
+    type: "Full"
+    malwareStatus: "Suspicious"
+  bootDiskBasis: "the largest disk"
+  ignoredDisks:
+    - "cfg-disk"
+  malware:
+    reason: "drill: \"known good\""

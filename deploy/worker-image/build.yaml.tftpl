@@ -1,0 +1,49 @@
+#cloud-config
+# Copied from veeam-vpc-restore@14e0e58 deploy/terraform/templates/worker-build.yaml.tftpl; changed: marker paths /var/lib/v2v-*
+# Builds the worker image. Everything a worker installs at start (internal/worker/userdata.go) is installed here,
+# once, so a restore needs no package source and no internet. The VSI powers itself off only when every check
+# below passes; Terraform then makes the image from its boot volume.
+package_update: true
+packages:
+  - virt-v2v
+  - libguestfs-tools
+  - qemu-utils
+  - open-iscsi
+  - nbdkit
+  - sysstat
+  - linux-image-generic
+  - rhsrvany
+  - libhivex-bin
+  - libwin-hivex-perl
+  - ntfs-3g
+  - gdisk
+  - curl
+  - cifs-utils
+  - krb5-user
+  - keyutils
+  - python3
+  - dmsetup
+  - openssh-client
+  - e2fsprogs
+runcmd:
+  - sed -i 's/^node.session.timeo.replacement_timeout.*/node.session.timeo.replacement_timeout = 3600/; s/^node.conn\[0\].timeo.noop_out_interval.*/node.conn[0].timeo.noop_out_interval = 0/; s/^node.conn\[0\].timeo.noop_out_timeout.*/node.conn[0].timeo.noop_out_timeout = 0/' /etc/iscsi/iscsid.conf
+  - mkdir -p /usr/share/virtio-win /scratch /out
+  - curl -fsSL --retry 5 -o /usr/share/virtio-win/virtio-win.iso '${virtio_win_url}'
+  # Ubuntu 24.04's cryptsetup (2.7.0) cannot open a BitLocker volume whose protection is suspended; 2.8.4 and later can
+  # (#299). This builds the release from cryptsetup_url (kernel.org, or a mirror), checked against its SHA-256 from
+  # kernel.org's signed sha256sums.asc, with
+  # libcryptsetup inside the binary, and puts it over the packaged /usr/sbin/cryptsetup: the libguestfs appliance copies
+  # the host's packaged files, so it gets this one too (a diverted file would give it the packaged copy). The system's own
+  # libcryptsetup is not changed. The package is held so that an update cannot put the old binary back.
+  - mkdir -p /root/cryptsetup-build
+  - curl -fsSL --retry 5 -o /root/cryptsetup-build/cryptsetup.tar.xz '${cryptsetup_url}'
+  - sh -c 'set -e; apt-get install -y --no-install-recommends build-essential pkg-config libdevmapper-dev libjson-c-dev uuid-dev libblkid-dev libssl-dev libpopt-dev libargon2-dev; cd /root/cryptsetup-build; echo "8667085a4f59174928948b501b4a2a68f7f1cce1cfe46170b8f40fa6534742b3  cryptsetup.tar.xz" | sha256sum -c --status; tar xJf cryptsetup.tar.xz; cd cryptsetup-2.8.9; ./configure --prefix=/usr --disable-shared --enable-static --enable-libargon2 --disable-asciidoc --disable-ssh-token --disable-external-tokens --disable-nls --disable-veritysetup --disable-integritysetup; make -j"$(nproc)" cryptsetup; install -m 0755 cryptsetup /usr/sbin/cryptsetup; tar xJf tests/bitlk-images.tar.xz -C /root/cryptsetup-build'
+  - apt-mark hold cryptsetup-bin
+  - apt-get purge -y --auto-remove build-essential pkg-config libdevmapper-dev libjson-c-dev uuid-dev libblkid-dev libssl-dev libpopt-dev libargon2-dev
+  # The check also opens the release's clear-key test volume, on the host and in the libguestfs appliance. A block
+  # scalar, because guestfish separates its commands with " : ".
+  - |
+    sh -c 'command -v e2fsck losetup virt-v2v hivexsh sgdisk iscsiadm nbdkit qemu-img qemu-nbd dmsetup ssh curl mount.cifs kinit >/dev/null && ls /lib/modules/*/kernel/drivers/block/nbd.ko* >/dev/null && echo "303f7ae40dad495d6ae474fdc571df58958a4dbc5c37a522d80f9a203867949d  /usr/share/virtio-win/virtio-win.iso" | sha256sum -c --status && dpkg --compare-versions "$(cryptsetup --version | cut -d" " -f2)" ge 2.8.4 && cryptsetup open --test-passphrase --type bitlk -r /root/cryptsetup-build/bitlk-images/bitlk-aes-xts-128-clearkey-only.img </dev/null && echo x | LIBGUESTFS_BACKEND=direct guestfish --keys-from-stdin --ro -a /root/cryptsetup-build/bitlk-images/bitlk-aes-xts-128-clearkey-only.img run : cryptsetup-open /dev/sda clear : vfs-type /dev/mapper/clear >/dev/null && touch /var/lib/v2v-image-verified'
+  - rm -rf /var/tmp/.guestfs-* /root/cryptsetup-build
+  - rm -f /var/lib/vvr-ready
+  - sh -c 'test -f /var/lib/v2v-image-verified || exit 0; rm -f /var/lib/v2v-image-verified; apt-get clean; cloud-init clean --logs; poweroff'

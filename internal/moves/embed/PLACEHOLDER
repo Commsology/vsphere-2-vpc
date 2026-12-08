@@ -1,0 +1,2 @@
+This file keeps the directory embeddable. make build writes the cross-compiled v2v-reader here
+(git ignores it). Without it, v2v move start refuses to run.

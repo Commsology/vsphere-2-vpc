@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+/v2v-reader
+/bin/
+/internal/moves/embed/v2v-reader
+/internal/moves/embed/v2v-agent
+/internal/moves/embed/v2v-guest-linux
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+*.tfvars
+!*.tfvars.example

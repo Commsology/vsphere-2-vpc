@@ -1,0 +1,147 @@
+#cloud-config
+# Copied from veeam-vpc-restore@14e0e58 deploy/terraform/templates/control.yaml.tftpl; changed: v2vd names; two programs; source settings; the sources file; the pins drop-in; the CA file; v2v-ready.sh.
+# Control VSI. Nothing here is a secret: the IBM Cloud key and the source logins are given later with v2v-set-credentials.
+# /etc/v2vd-settings.env holds the settings from Terraform. v2v-first-boot builds /etc/v2vd.env from it on the data
+# volume, next to the credentials an earlier control VSI was given.
+package_update: false
+manage_etc_hosts: false
+write_files:
+  - path: /etc/v2v-install.conf
+    permissions: "0644"
+    content: |
+      COS_ENDPOINT=${cos_endpoint}
+      BUCKET=${bucket}
+      V2VD_KEY=${v2vd_key}
+      V2VD_SHA256=${v2vd_sha256}
+      V2V_KEY=${v2v_key}
+      V2V_SHA256=${v2v_sha256}
+      PROFILE_ID=${profile_id}
+      DATA_GB=${data_gb}
+  - path: /etc/v2vd-settings.env
+    permissions: "0600"
+    content: |
+      V2V_ACCESS_GROUP_ID=${access_group_id}
+      V2V_WORKER_IMAGE=${worker_image}
+%{ if worker_subnet != "" ~}
+      V2V_WORKER_SUBNET=${worker_subnet}
+%{ endif ~}
+%{ if vcenter_url != "" ~}
+      GOVC_URL=${vcenter_url}
+      GOVC_THUMBPRINT=${vcenter_thumbprint}
+%{ endif ~}
+%{ if vbr_url != "" ~}
+      VBR_URL=${vbr_url}
+%{ if vbr_insecure_tls ~}
+      VBR_INSECURE_TLS=true
+%{ endif ~}
+%{ if vbr_ca_pem != "" ~}
+      VBR_CA_FILE=/etc/v2vd-vbr-ca.pem
+%{ endif ~}
+%{ endif ~}
+%{ if hyperv_url != "" ~}
+      HYPERV_URL=${hyperv_url}
+      HYPERV_SHARE="${replace(replace(hyperv_share, "\\", "\\\\"), "\"", "\\\"")}"
+%{ if hyperv_insecure_tls ~}
+      HYPERV_INSECURE_TLS=true
+%{ endif ~}
+%{ if hyperv_ca_pem != "" ~}
+      HYPERV_CA_FILE=/etc/v2vd-hyperv-ca.pem
+%{ endif ~}
+%{ if hyperv_smb_no_encryption ~}
+      HYPERV_SMB_NO_ENCRYPTION=true
+%{ endif ~}
+%{ endif ~}
+%{ if ocpv_api_url != "" ~}
+      OCPV_API_URL=${ocpv_api_url}
+%{ if ocpv_insecure_tls ~}
+      OCPV_INSECURE_TLS=true
+%{ endif ~}
+%{ if ocpv_ca_pem != "" ~}
+      OCPV_CA_FILE=/etc/v2vd-ocpv-ca.pem
+%{ endif ~}
+%{ endif ~}
+%{ if classic_source ~}
+      CLASSIC_ALLOW_RESCUE=${classic_allow_rescue}
+%{ endif ~}
+%{ if sources_yaml != "" ~}
+      V2V_SOURCES_FILE=/etc/v2vd-sources.yaml
+%{ endif ~}
+%{ if private_only ~}
+      V2V_PRIVATE_ENDPOINTS=true
+%{ endif ~}
+%{ if default_tags != "" ~}
+      V2V_DEFAULT_TAGS=${default_tags}
+%{ endif ~}
+%{ if sources_yaml != "" ~}
+  # The sources file as Terraform renders it. First boot keeps it on the data volume, beside the env file, and links it
+  # to /etc/v2vd-sources.yaml.
+  - path: /etc/v2vd-sources.tf.yaml
+    permissions: "0644"
+    content: |
+      ${indent(6, sources_yaml)}
+%{ endif ~}
+%{ if vbr_ca_pem != "" ~}
+  - path: /etc/v2vd-vbr-ca.pem
+    permissions: "0644"
+    content: |
+      ${indent(6, vbr_ca_pem)}
+%{ endif ~}
+%{ if hyperv_url != "" && hyperv_ca_pem != "" ~}
+  - path: /etc/v2vd-hyperv-ca.pem
+    permissions: "0644"
+    content: |
+      ${indent(6, hyperv_ca_pem)}
+%{ endif ~}
+%{ if ocpv_api_url != "" && ocpv_ca_pem != "" ~}
+  - path: /etc/v2vd-ocpv-ca.pem
+    permissions: "0644"
+    content: |
+      ${indent(6, ocpv_ca_pem)}
+%{ endif ~}
+  - path: /etc/systemd/system/v2vd.service
+    permissions: "0644"
+    encoding: b64
+    content: ${service_b64}
+  # The unit has no host-pinning step. This drop-in runs it before every start, as root (the +) although the unit
+  # protects the system, and a failed lookup (the -) does not stop v2vd.
+  - path: /etc/systemd/system/v2vd.service.d/pins.conf
+    permissions: "0644"
+    content: |
+      [Service]
+      ExecStartPre=+-/usr/local/sbin/v2v-pin-hosts
+  - path: /usr/local/sbin/v2v-pin-hosts
+    permissions: "0755"
+    encoding: b64
+    content: ${pin_hosts_b64}
+  - path: /usr/local/sbin/v2v-first-boot
+    permissions: "0755"
+    encoding: b64
+    content: ${first_boot_b64}
+  - path: /usr/local/sbin/v2v-write-env
+    permissions: "0755"
+    encoding: b64
+    content: ${write_env_b64}
+  - path: /usr/local/sbin/v2v-safe-write
+    permissions: "0755"
+    encoding: b64
+    content: ${safe_write_b64}
+  - path: /usr/local/sbin/v2v-ready.sh
+    permissions: "0755"
+    encoding: b64
+    content: ${ready_b64}
+  - path: /usr/local/sbin/v2v-check-tagging
+    permissions: "0755"
+    encoding: b64
+    content: ${check_tagging_b64}
+  - path: /usr/local/sbin/v2v-set-credentials
+    permissions: "0755"
+    encoding: b64
+    content: ${set_credentials_b64}
+%{ if pins_lines != "" ~}
+  - path: /etc/v2v-pins
+    permissions: "0644"
+    content: |
+      ${indent(6, pins_lines)}
+%{ endif ~}
+runcmd:
+  - [ sh, -c, "/usr/local/sbin/v2v-first-boot >> /var/log/v2v-install.log 2>&1" ]

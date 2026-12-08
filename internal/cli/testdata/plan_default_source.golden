@@ -1,0 +1,45 @@
+warning: the new server's card gets a MAC address VPC chooses (the source's: not recorded in this plan); Linux network settings that name the old address are rewritten, but software licensed to a MAC address must be licensed again (plan-mac-changes)
+version: 1
+vm:
+    vcenter: https://vc.example/sdk
+    moref: vm-9
+    name: App 01
+guest:
+    family: linux
+    os: Ubuntu Linux (64-bit)
+    osSystem: ubuntu
+    osVersion: "24.04"
+    firmware: efi
+target:
+    region: eu-de
+    zone: eu-de-3
+    resourceGroup: vsphere-2-vpc-rg
+    vpc: v2v-vpc
+    subnet: v2v-sn
+    ip: 10.1.0.20
+    name: app-01
+    profile: bx3d-4x20
+    stockImage: ibm-ubuntu-24-04-3-minimal-amd64-2
+    secureBoot: false
+worker:
+    profile: bx2-4x16
+    image: ibm-ubuntu-24-04-3-minimal-amd64-2
+    bootGB: 50
+disks:
+    - key: 2000
+      name: Hard disk 1
+      sizeBytes: 322122547200
+      role: boot
+      capacityGB: 300
+      volumeProfile: sdp
+      datastore: ds1
+      datastoreType: vmfs
+    - key: 2001
+      name: Hard disk 2
+      sizeBytes: 21474836481
+      role: data
+      capacityGB: 21
+      volumeProfile: general-purpose
+      datastore: ds2
+      datastoreType: nfs
+mode: cold

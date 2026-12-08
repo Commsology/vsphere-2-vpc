@@ -1,0 +1,19 @@
+Move:       vee-1
+Source:     Veeam machine db01, restore point rp-9 (source: (before several sources))
+Mode:       cold
+Started by: -
+Started:    2026-11-20T10:00:00Z
+Ended:      2026-11-20T11:00:00Z
+Status:     succeeded
+Measured stop:  not measured
+Predicted stop: not predicted
+
+Steps:
+
+Passes:
+
+Ledger:
+
+Warnings:
+
+Notes:

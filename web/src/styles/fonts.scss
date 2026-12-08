@@ -1,0 +1,16 @@
+// IBM Plex is bundled into the build from the npm packages. Carbon's own font-face rules are turned
+// off in index.scss, so nothing is fetched from the internet when the page loads.
+@mixin plex($family, $package, $file, $weight) {
+  @font-face {
+    font-family: $family;
+    font-style: normal;
+    font-weight: $weight;
+    font-display: swap;
+    src: url('@ibm/#{$package}/fonts/complete/woff2/#{$file}.woff2') format('woff2');
+  }
+}
+
+@include plex('IBM Plex Sans', 'plex-sans', 'IBMPlexSans-Light', 300);
+@include plex('IBM Plex Sans', 'plex-sans', 'IBMPlexSans-Regular', 400);
+@include plex('IBM Plex Sans', 'plex-sans', 'IBMPlexSans-SemiBold', 600);
+@include plex('IBM Plex Mono', 'plex-mono', 'IBMPlexMono-Regular', 400);
